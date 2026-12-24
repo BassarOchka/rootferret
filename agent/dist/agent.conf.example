@@ -1,0 +1,20 @@
+# rootferret agent. The token lives in agent.env next to this file.
+server_url = https://dashboard.example.com
+interval_seconds = 300
+# accept a self-signed certificate (labs only)
+insecure_tls = false
+# hostname_override = my-name
+
+# Scan for malware, application dependencies and containers: hours between
+# runs, 0 = off. Lists are comma-separated.
+# scan_interval_hours = 24
+# scan_paths = /tmp,/var/tmp,/dev/shm,/var/www,/srv,/home,/root,/usr/local/bin
+# app_paths = /opt,/srv,/var/www,/app,/home,/root,/usr/local
+# scan_containers = true
+# web_roots = /var/www,/srv,/usr/share/nginx/html
+
+# Access logs searched for SQL injection attempts (globs allowed).
+# web_logs = /var/log/nginx/*access*.log,/var/lib/docker/containers/*/*-json.log
+
+# Extra files whose changes should raise an event.
+# watch_files = /etc/nginx/nginx.conf,/opt/app/config.yml

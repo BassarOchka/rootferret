@@ -1,0 +1,8 @@
+#!/sbin/openrc-run
+description="rootferret agent"
+command="/usr/local/bin/rootferret-agent"
+command_background=true
+pidfile="/run/rootferret-agent.pid"
+output_log="/var/log/rootferret-agent.log"
+error_log="/var/log/rootferret-agent.log"
+depend() { need net; }

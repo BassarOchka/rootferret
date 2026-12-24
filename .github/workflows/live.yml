@@ -1,0 +1,20 @@
+# The CVE sources are other people's services: notice when one changes.
+name: Live CVE sources
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["web/lib/cve/**", "web/tests/live.ts"]
+  schedule:
+    - cron: "17 5 * * 1"
+permissions:
+  contents: read
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: npm run test:live
+        working-directory: web

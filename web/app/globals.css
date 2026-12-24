@@ -1,0 +1,78 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+/* Every color in the UI. Change them here, then rebuild. */
+@theme {
+  --color-bg: #f6f7f5;
+  --color-bg-dark: #10151b;
+  --color-surface: #ffffff;
+  --color-surface-dark: #161d26;
+  --color-ink: #1b2430;
+  --color-ink-dark: #e7ecf1;
+  --color-muted: #5b6572;
+  --color-muted-dark: #8a96a3;
+  --color-line: #dee2e0;
+  --color-line-dark: #232c38;
+  --color-accent: #b86e1f;
+  --color-accent-strong: #9a5813;
+  --color-ok: #3e8f6f;
+  --color-warn: #c9962f;
+  --color-warn-ink: #8a6414;
+  --color-warn-ink-dark: #ddb356;
+  --color-crit: #c0432f;
+  --color-crit-dark: #e98a7a;
+  --radius-sm: 4px;
+  --radius-md: 6px;
+  --font-sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+body {
+  @apply bg-bg text-ink dark:bg-bg-dark dark:text-ink-dark;
+  font-family: var(--font-sans);
+}
+
+::selection {
+  @apply bg-accent/25;
+}
+
+/* visible keyboard focus everywhere, not just inputs */
+a:focus-visible,
+button:focus-visible,
+input:focus-visible,
+select:focus-visible,
+summary:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.001ms !important;
+    transition-duration: 0.001ms !important;
+  }
+}
+
+@layer base {
+  button:not(:disabled), summary, select { cursor: pointer; }
+  dialog { margin: auto; }
+}
+
+@layer components {
+  .btn { @apply inline-flex items-center justify-center whitespace-nowrap rounded-sm border border-line px-2.5 py-1.5 text-sm hover:border-accent hover:text-accent disabled:pointer-events-none disabled:opacity-50 dark:border-line-dark; }
+  .btn-primary { @apply border-accent-strong bg-accent-strong font-medium text-white hover:bg-accent-strong/90 hover:text-white dark:border-accent-strong; }
+  .field { @apply w-full rounded-sm border border-line bg-surface px-2.5 py-1.5 text-sm dark:border-line-dark dark:bg-surface-dark; }
+  .label { @apply mb-1 block text-xs text-muted dark:text-muted-dark; }
+  .hint { @apply text-xs text-muted dark:text-muted-dark; }
+  .th { @apply whitespace-nowrap py-2 pr-4 text-left text-xs font-normal text-muted dark:text-muted-dark; }
+  .td { @apply py-2 pr-4 align-top; }
+  .row { @apply border-b border-line dark:border-line-dark; }
+}

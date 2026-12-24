@@ -1,0 +1,6 @@
+{$DOMAIN} {
+	tls {$TLS}
+	encode zstd gzip
+	header Strict-Transport-Security "max-age=31536000"
+	reverse_proxy dashboard:3000
+}

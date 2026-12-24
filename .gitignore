@@ -1,0 +1,19 @@
+node_modules/
+.next/
+*.tsbuildinfo
+next-env.d.ts
+.env
+.env.*
+!.env.example
+
+# dashboard data: accounts, tokens, API keys
+data/
+db.json
+
+# built by agent/build.sh, shipped in releases
+agent/dist/rootferret-agent-*
+/release/
+
+.DS_Store
+.idea/
+.vscode/

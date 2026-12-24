@@ -1,0 +1,27 @@
+# Dashboard over plain HTTP: for a trusted network, or behind your own proxy.
+#   docker compose up -d --build
+# For HTTPS with automatic certificates see deploy/https.
+name: rootferret
+
+services:
+  dashboard:
+    build: ./web
+    image: rootferret:local
+    ports:
+      # change the left number to use another port; "127.0.0.1:8081:3000"
+      # publishes it only to this machine
+      - "${ROOTFERRET_PORT:-8081}:3000"
+    volumes:
+      - data:/data
+    environment:
+      ROOTFERRET_SECURE_COOKIES: "${ROOTFERRET_SECURE_COOKIES:-false}" # "true" behind an HTTPS proxy
+    extra_hosts:
+      - "host.docker.internal:host-gateway" # an AI model running on this host
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+volumes:
+  data:

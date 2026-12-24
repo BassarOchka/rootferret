@@ -1,0 +1,42 @@
+# Dashboard behind Caddy with HTTPS.
+#   cp .env.example .env && edit it && docker compose up -d --build
+name: rootferret
+
+services:
+  dashboard:
+    build: ../../web
+    image: rootferret:local
+    volumes:
+      - data:/data
+    environment:
+      ROOTFERRET_SECURE_COOKIES: "true"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+
+  caddy:
+    image: caddy:2-alpine
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: "${DOMAIN:?set DOMAIN in .env}"
+      TLS: "${TLS:?set TLS in .env}"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      dashboard:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  data:
+  caddy-data:
+  caddy-config:

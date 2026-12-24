@@ -1,0 +1,87 @@
+name: CI
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  agent:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - run: test -z "$(gofmt -l agent)"
+      - run: ./agent/build.sh
+  dashboard:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - run: npm ci
+        working-directory: web
+      - run: npm test && npx tsc --noEmit
+        working-directory: web
+      - run: npm audit --audit-level=high
+        working-directory: web
+      - run: docker compose up -d --build --wait
+      # install the agent as a real systemd service and wait for its report
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - run: ./agent/build.sh
+      - run: sudo ./agent/install.sh http://localhost:8081 "$(node scripts/smoke.mjs token)"
+      - run: node scripts/smoke.mjs check ubuntu rootferret-dashboard # finds its own container, too
+      - if: always()
+        run: |
+          sudo journalctl -u rootferret-agent --no-pager | tail -30
+          docker compose logs --tail 50
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-2022, windows-2025]
+    runs-on: ${{ matrix.os }}
+    env:
+      ROOTFERRET_DATA_DIR: ${{ github.workspace }}\data
+      PORT: 8081
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with: { node-version: 26 }
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - run: go build -o dist/rootferret-agent-windows-amd64.exe ./cmd/agent
+        working-directory: agent
+        env: { CGO_ENABLED: 0 }
+      - run: npm ci && npm run build
+        working-directory: web
+        shell: cmd
+      - name: Install the agent and wait for its report
+        shell: pwsh
+        run: |
+          Start-Process node "web\.next\standalone\server.js" -RedirectStandardError web.err
+          for ($i = 0; $i -lt 30; $i++) { try { Invoke-RestMethod http://localhost:8081/api/health; break } catch { Start-Sleep 1 } }
+          $token = node scripts/smoke.mjs token
+          powershell -ExecutionPolicy Bypass -File agent\install.ps1 -ServerUrl http://localhost:8081 -Token $token
+          node scripts/smoke.mjs check windows
+          if ($LASTEXITCODE) { Get-Content web.err; & "$env:ProgramFiles\rootferret\rootferret-agent.exe" -once; exit 1 }
+
+  distros:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: ["debian:12", "debian:13", "ubuntu:22.04", "rockylinux:9", "almalinux:9", "registry.access.redhat.com/ubi9", "opensuse/leap:15.6", "alpine:3", "archlinux:latest", "fedora:latest", "amazonlinux:2023"]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with: { go-version: stable, cache: false }
+      - run: CGO_ENABLED=0 go build -o ../ferret ./cmd/agent
+        working-directory: agent
+      - run: |
+          docker run --rm -v "$PWD/ferret:/ferret:ro" -e ROOTFERRET_SERVER_URL=http://x -e ROOTFERRET_ENROLL_TOKEN=x ${{ matrix.image }} /ferret -print > r.json
+          jq '{host, packages: (.packages | length), sample: .packages[0], alerts: [.findings[] | select(.severity != "info") | {check, detail, paths}]}' r.json
+          jq -e '(.packages | length) > 10 and ([.packages[] | select(.version == "")] | length) == 0' r.json
