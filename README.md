@@ -8,7 +8,7 @@
 
 Self-hosted. One dashboard, one small agent per server, Linux and Windows.
 
-[Russian](#README.ru.md) · [Deploy](#deploy) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Russian](README.ru.md) · [Deploy](#deploy) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/servers-dark.png">
