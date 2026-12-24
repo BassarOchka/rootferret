@@ -1,10 +1,13 @@
 import assert from "node:assert/strict";
+import { mkdtempSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
 import { test } from "node:test";
 import { matchArch } from "../lib/cve/arch.ts";
 import { cvss3 } from "../lib/cve/cvss.ts";
 import { parseKev } from "../lib/cve/kev.ts";
 import { matchWindows, monthIds, reduceCvrf } from "../lib/cve/msrc.ts";
-import { ecosystems, nearestFix, queriesFor, reduceVuln } from "../lib/cve/osv.ts";
+import { ecosystems, nearestFix, osvLookup, queriesFor, reduceVuln } from "../lib/cve/osv.ts";
 
 const host = (os_id: string, os_version: string, pkg_manager = "", pretty_name = "") =>
   ({ hostname: "h", os_id, os_version, pretty_name, kernel: "", arch: "amd64", uptime_seconds: 0, pkg_manager });
@@ -21,16 +24,46 @@ test("ecosystem names", () => {
   assert.deepEqual(ecosystems(host("ubuntu", "24.04")), ["Ubuntu:24.04:LTS"]);
   assert.deepEqual(ecosystems(host("ubuntu", "25.04")), ["Ubuntu:25.04"]);
   assert.deepEqual(ecosystems(host("debian", "12")), ["Debian:12"]);
-  assert.deepEqual(ecosystems(host("rocky", "9.4")), ["Rocky Linux:9"]);
+  assert.deepEqual(ecosystems(host("rocky", "9.4")), ["Rocky Linux:9", "Red Hat:enterprise_linux:9::baseos", "Red Hat:enterprise_linux:9::appstream", "Red Hat:enterprise_linux:9::crb"]);
   assert.deepEqual(ecosystems(host("alpine", "3.20.3")), ["Alpine:v3.20"]);
   assert.equal(ecosystems(host("sles", "15.6"))![1], "SUSE:Linux Enterprise Module for Basesystem 15 SP6");
   assert.equal(ecosystems(host("fedora", "41")), null);
 });
 
+test("Rocky modules are not compared with Red Hat's", () => {
+  const q = (version: string) => queriesFor(host("rocky", "8.10", "rpm"), { name: "nodejs", version }).map((x) => x.eco);
+  assert.equal(q("1:18.0.0-1.el8").length, 4);
+  assert.deepEqual(q("1:18.0.0-1.module+el8.9.0+1+abc"), ["Rocky Linux:8"]);
+});
+
+test("missing severities come from the GitHub advisory, then from the CVE record", async (t) => {
+  const go = (cve: string, aliases: string[]) => ({ id: `GO-${cve}`, modified: "1", aliases: [cve, ...aliases], affected: [{ package: { ecosystem: "Go", name: "stdlib" }, ranges: [{ type: "SEMVER", events: [{ introduced: "0" }, { fixed: "1.20.10" }] }] }] });
+  const recs: Record<string, any> = {
+    "GO-CVE-2023-39325": go("CVE-2023-39325", ["GHSA-4374-p667-p6c8"]), "GO-CVE-2024-24790": go("CVE-2024-24790", []), "GO-CVE-2020-0001": go("CVE-2020-0001", []),
+    "GHSA-4374-p667-p6c8": { id: "GHSA-4374-p667-p6c8", aliases: ["CVE-2023-39325"], database_specific: { severity: "HIGH" } },
+    "CVE-2024-24790.json": { containers: { cna: {}, adp: [{ metrics: [{ other: {} }] }, { metrics: [{ cvssV3_1: { baseSeverity: "CRITICAL" } }] }] } },
+  };
+  const asked: string[] = [];
+  t.mock.method(globalThis, "fetch", async (url: string) => {
+    asked.push(url);
+    if (url.endsWith("/querybatch")) return Response.json({ results: [{ vulns: Object.keys(recs).filter((k) => k.startsWith("GO-")).map((id) => ({ id, modified: "1" })) }] });
+    const r = recs[url.split("/").at(-1)!];
+    return r ? Response.json(r) : new Response("", { status: 404 });
+  });
+  const dir = mkdtempSync(path.join(tmpdir(), "rf-"));
+  const run = async () => (await osvLookup([{ id: "x", location: "", eco: "Go", packages: [{ name: "stdlib", version: "1.20.4" }] }], dir)).matches.get("x")!.map((m) => `${m.cve_id} ${m.severity} ${m.fixed_version}`).sort();
+  const want = ["CVE-2020-0001 unknown 1.20.10", "CVE-2023-39325 high 1.20.10", "CVE-2024-24790 critical 1.20.10"];
+  assert.deepEqual(await run(), want);
+  assert.ok(asked.some((u) => u.endsWith("/cves/2024/24xxx/CVE-2024-24790.json")));
+  asked.length = 0;
+  assert.deepEqual(await run(), want); // from the cache
+  assert.equal(asked.length, 1);
+});
+
 test("source name and version are used where advisories need them", () => {
   const p = { name: "libssl3", version: "1", source: "openssl", source_version: "2" };
   assert.deepEqual(queriesFor(host("debian", "12", "apt"), p), [{ eco: "Debian:12", name: "openssl", version: "2" }]);
-  assert.deepEqual(queriesFor(host("rocky", "9", "rpm"), p).map((q) => q.name), ["libssl3", "openssl"]);
+  assert.deepEqual(queriesFor(host("almalinux", "9", "rpm"), p).map((q) => q.name), ["libssl3", "openssl"]);
 });
 
 test("only the running kernel is checked", () => {
@@ -40,7 +73,7 @@ test("only the running kernel is checked", () => {
   assert.deepEqual(queriesFor(deb, img("6.1.0-10-amd64")), []);
   assert.deepEqual(queriesFor(deb, img("amd64")), []); // meta package
   assert.deepEqual(queriesFor(deb, { name: "linux-libc-dev", version: "6.1.55-1", source: "linux" }), []);
-  const rh = { ...host("rocky", "9.4", "rpm"), kernel: "5.14.0-427.el9.x86_64" };
+  const rh = { ...host("almalinux", "9.4", "rpm"), kernel: "5.14.0-427.el9.x86_64" };
   assert.equal(queriesFor(rh, { name: "kernel-core", version: "0:5.14.0-427.el9", source: "kernel" }).length, 2);
   assert.equal(queriesFor(rh, { name: "kernel-core", version: "0:5.14.0-362.el9", source: "kernel" }).length, 0);
 });

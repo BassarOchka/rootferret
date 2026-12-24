@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1
+
+Dashboard only, agents stay the same.
+
+- **Rocky Linux:** also checked against Red Hat's advisories, because Rocky's own feed misses some, including regreSSHion (CVE-2024-6387).
+- **Severity:** CVEs their advisory leaves unrated, common for the Go standard library, are now rated from GitHub's database or the official CVE record.
+
 ## 0.4.0
 
 - **Applications:** CVEs in npm, PyPI, Go, Java, PHP, Ruby, Rust and .NET dependencies, including ones packed inside JAR and WAR files and compiled Go programs.

@@ -23,7 +23,9 @@ export function ecosystems(h: HostFacts): string[] | null {
     case "alpine":
       return [`Alpine:v${h.os_version.split(".").slice(0, 2).join(".")}`];
     case "rocky":
-      return [`Rocky Linux:${major}`];
+      // Rocky rebuilds RHEL packages under the same versions, but its own feed has
+      // gaps: regreSSHion (CVE-2024-6387) is missing. Red Hat's advisories fill them.
+      return [`Rocky Linux:${major}`, ...ecosystems({ ...h, os_id: "rhel" })!];
     case "almalinux":
       return [`AlmaLinux:${major}`];
     case "rhel": {
@@ -67,7 +69,8 @@ function isRelevantKernel(h: HostFacts, p: Package): boolean {
 /** Advisories name the source package in some distros and the binary package
  *  in others; RPM hosts are therefore asked about both. */
 export function queriesFor(h: HostFacts, p: Package): Query[] {
-  const ecos = ecosystems(h) ?? [];
+  // Rocky's module builds are numbered differently from Red Hat's, so they can't be compared.
+  const ecos = (ecosystems(h) ?? []).filter((e) => !(h.os_id === "rocky" && p.version.includes(".module+") && e.startsWith("Red Hat")));
   const rpm = h.pkg_manager === "rpm";
   if (!isRelevantKernel(h, p)) return [];
   // Signed kernel images are built from "linux-signed*", but advisories say "linux".
@@ -101,7 +104,7 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
 }
 
 /** Compact form of an advisory, kept on disk so it is downloaded once. */
-export interface Rec { m: string; c: string[]; s: CveSeverity; f: Record<string, string[]>; skip?: boolean }
+export interface Rec { m: string; c: string[]; s: CveSeverity; f: Record<string, string[]>; a?: string; skip?: boolean }
 
 const SEV: Record<string, CveSeverity> = {
   critical: "critical", high: "high", important: "high", medium: "medium", moderate: "medium", low: "low", negligible: "low",
@@ -125,7 +128,32 @@ export function reduceVuln(v: any): Rec {
   }
   const urg = (v.affected ?? []).map((a: any) => a.ecosystem_specific?.urgency).filter(Boolean);
   const skip = !!v.withdrawn || (urg.length > 0 && urg.every((u: string) => u === "unimportant"));
-  return { m: v.modified, c: cves.length ? cves : [v.id], s: sev, f: fixed, ...(skip ? { skip } : {}) };
+  // the same bug in GitHub's database, which rates what others leave unrated
+  const ghsa = sev === "unknown" && cves.length === 1 ? (v.aliases ?? []).find((x: string) => x.startsWith("GHSA-")) : undefined;
+  return { m: v.modified, c: cves.length ? cves : [v.id], s: sev, f: fixed, ...(ghsa ? { a: ghsa } : {}), ...(skip ? { skip } : {}) };
+}
+
+/** Severity from the official CVE record, including the score CISA adds to it. */
+export function cveRecordSeverity(d: any): CveSeverity {
+  const all = [d?.containers?.cna, ...(d?.containers?.adp ?? [])].flatMap((c: any) => c?.metrics ?? []);
+  for (const k of ["cvssV3_1", "cvssV3_0", "cvssV4_0"]) for (const m of all) {
+    const s = SEV[String(m[k]?.baseSeverity ?? "").toLowerCase()];
+    if (s) return s;
+  }
+  return "unknown";
+}
+
+async function findSeverity(cve: string, ghsa?: string): Promise<CveSeverity> {
+  const [, year, n] = cve.split("-");
+  const sources = [
+    ...[cve, ghsa].filter(Boolean).map((id) => () => api(`${API}/vulns/${id}`).then((v) => reduceVuln(v).s)),
+    () => api(`https://raw.githubusercontent.com/CVEProject/cvelistV5/main/cves/${year}/${n.slice(0, -3)}xxx/${cve}.json`).then(cveRecordSeverity),
+  ];
+  for (const get of sources) {
+    const s = await get().catch(() => "unknown" as const);
+    if (s !== "unknown") return s;
+  }
+  return "unknown";
 }
 
 /** Several branches can have their own fix: take the nearest one above the installed version. */
@@ -184,7 +212,7 @@ export async function osvLookup(targets: Target[], dataDir: string) {
   }
 
   // 2. details of advisories that are new or changed since the last sync
-  const file = path.join(dataDir, "osv-cache-2.json");
+  const file = path.join(dataDir, "osv-cache-3.json");
   const old: Record<string, Rec> = await readFile(file, "utf-8").then(JSON.parse).catch(() => ({}));
   const wanted = new Map([...hits.values()].flat().map((v) => [v.id, v.modified]));
   const recs: Record<string, Rec> = {};
@@ -200,11 +228,15 @@ export async function osvLookup(targets: Target[], dataDir: string) {
   });
   if (missing) errors.push(`${missing} advisory detail(s) could not be downloaded; those CVEs show severity "unknown"`);
 
-  // 3. some advisories carry no severity: take it from the CVE record itself
-  const bare = [...new Set(Object.values(recs).filter((r) => r.s === "unknown" && !r.skip).flatMap((r) => r.c))].filter((c) => c.startsWith("CVE-"));
-  await pool(bare, PARALLEL, async (cve) => {
-    if (recs[cve]) return;
-    recs[cve] = old[cve] ?? (await api(`${API}/vulns/${cve}`).then(reduceVuln).catch(() => ({ m: "", c: [cve], s: "unknown" as const, f: {} })));
+  // 3. some advisories carry no severity: look the CVE up elsewhere, and
+  // ask again after a day if nobody has rated it yet
+  const bare = new Map<string, string | undefined>();
+  for (const r of Object.values(recs)) if (r.s === "unknown" && !r.skip) for (const c of r.c) if (c.startsWith("CVE-")) bare.set(c, r.a ?? bare.get(c));
+  await pool([...bare], PARALLEL, async ([cve, ghsa]) => {
+    const k = `severity ${cve}`;
+    const known = old[k];
+    recs[k] = known && (known.s !== "unknown" || Date.now() - Date.parse(known.m) < 86_400_000)
+      ? known : { m: new Date().toISOString(), c: [], s: await findSeverity(cve, ghsa), f: {} };
   });
   await mkdir(dataDir, { recursive: true });
   await writeFile(`${file}.tmp`, JSON.stringify(recs));
@@ -224,9 +256,9 @@ export async function osvLookup(targets: Target[], dataDir: string) {
           for (const cve of r?.c ?? [id]) {
             const k = `${cve}|${pkg}`;
             const prev = out.get(k);
-            const sev = r && r.s !== "unknown" ? r.s : recs[cve]?.s ?? "unknown";
+            const sev = r && r.s !== "unknown" ? r.s : recs[`severity ${cve}`]?.s ?? "unknown";
             const fixed = nearestFix(q.version, r?.f[`${q.eco}|${q.name}`]) ?? prev?.fixed_version ?? null;
-            if (prev && prev.severity !== "unknown") { prev.fixed_version ??= fixed; continue; }
+            if (prev && (prev.severity !== "unknown" || sev === "unknown")) { prev.fixed_version ??= fixed; continue; }
             out.set(k, { cve_id: cve, package: pkg, installed_version: p.version.replace(/^0:/, ""), fixed_version: fixed?.replace(/^0:/, "") ?? null, severity: sev, source: "osv", location: h.location });
           }
         }

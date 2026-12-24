@@ -8,7 +8,7 @@
 
 Self-hosted. One dashboard, one small agent per server, Linux and Windows.
 
-[Русская версия](README.ru.md) · [Deploy](#deploy) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
+[Deploy](#deploy) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/servers-dark.png">
@@ -16,6 +16,9 @@ Self-hosted. One dashboard, one small agent per server, Linux and Windows.
 </picture>
 
 </div>
+
+> [!NOTE]
+> RootFerret is in active development. Expect new features, and changes between versions: read the [changelog](CHANGELOG.md) before you update. Bug reports and ideas are welcome in [Issues](https://github.com/BassarOchka/rootferret/issues); report security holes as described in [SECURITY.md](SECURITY.md).
 
 ## What it does
 
@@ -56,6 +59,10 @@ The dashboard runs on one host. Agents connect **to it**, so monitored servers n
 
 You need Docker with Compose v2.
 
+```bash
+git clone https://github.com/BassarOchka/rootferret.git && cd rootferret
+```
+
 **HTTP, for a trusted network or behind your own proxy**
 
 ```bash
@@ -81,19 +88,19 @@ Open `https://DOMAIN`. For a private network without a public domain set `TLS=in
 
 In the dashboard click **Add server** and copy the command. Each server gets its own token.
 
-Take the agent archive from Releases, or build both with `./scripts/package-agent.sh` (Go 1.25+ and zip).
+Ready-made agents are in this repository, in `agent/dist`. To build them yourself, run `./agent/build.sh` (Go 1.25+).
 
 **Linux**, amd64 and arm64, systemd or OpenRC:
 
 ```bash
-tar xzf rootferret-agent-linux.tar.gz && cd rootferret-agent
+git clone https://github.com/BassarOchka/rootferret.git && cd rootferret/agent
 sudo ./install.sh https://DASHBOARD TOKEN
 ```
 
 **Windows**, in PowerShell opened as Administrator:
 
 ```powershell
-Expand-Archive rootferret-agent-windows.zip . ; cd rootferret-agent
+git clone https://github.com/BassarOchka/rootferret.git ; cd rootferret\agent
 powershell -ExecutionPolicy Bypass -File .\install.ps1 -ServerUrl https://DASHBOARD -Token TOKEN
 ```
 
@@ -110,7 +117,7 @@ sudo /usr/local/bin/rootferret-agent -once
 | From | To | For |
 |---|---|---|
 | Agents | dashboard, 8081 or 443 | reports |
-| Dashboard | `api.osv.dev`, `security.archlinux.org`, `api.msrc.microsoft.com`, `www.cisa.gov` | CVE data |
+| Dashboard | `api.osv.dev`, `security.archlinux.org`, `api.msrc.microsoft.com`, `www.cisa.gov`, `raw.githubusercontent.com` | CVE data |
 | Dashboard | your alert channels and AI provider | only if configured |
 
 ### Update, back up, remove
