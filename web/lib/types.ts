@@ -48,6 +48,33 @@ export interface AppSource {
   note: string;
 }
 
+export type ModuleId = "system" | "config" | "web_logs" | "webshells" | "apps" | "containers" | "images" | "antivirus";
+export type Mode = "auto" | "on" | "off";
+
+/** Which modules the agents of a group of servers run. */
+export interface Policy {
+  id: string;
+  name: string;
+  modules: Record<ModuleId, Mode>;
+  scan_hours: number; // 0 = only on request
+}
+
+export interface ModuleStatus {
+  module: string;
+  mode: string;
+  active: boolean;
+  reason: string;
+}
+
+/** What an agent is doing right now. */
+export interface ScanProgress {
+  started: string;
+  steps: { module: string; state: "wait" | "run" | "done"; detail: string }[];
+}
+
+/** Images that are stored on a server but not running. */
+export const isImage = (location: string) => location.startsWith("image ");
+
 export interface AgentReport {
   agent_version: string;
   timestamp: string;
@@ -59,6 +86,8 @@ export interface AgentReport {
   last_scan: string | null;
   apps: AppSource[];
   apps_at: string | null;
+  modules: ModuleStatus[]; // empty: agent older than 0.6
+  policy_local: boolean; // the server ignores the policy of the dashboard
 }
 
 export type AckStatus = "open" | "acknowledged" | "ignored";
@@ -90,10 +119,10 @@ export type CveCoverage = "pending" | "covered" | "unsupported" | "error";
 export interface Server {
   id: string;
   name: string;
-  token: string; // enrollment secret: never leaves the server process
   created_at: string;
   environment: Environment;
   project: string;
+  policy_id?: string; // unset: the default policy
   last_report: AgentReport | null;
   last_seen: string | null;
   offline_alerted: boolean;
@@ -140,6 +169,7 @@ export interface Settings {
     findings: boolean;
     config_changes: boolean;
     offline_minutes: number; // 0 = off
+    dashboard_url: string; // for links in alerts
   };
   cve_sync_hours: number; // 0 = manual only
   ldap: LdapConfig;
@@ -149,19 +179,9 @@ export interface AppEvent {
   id: string;
   server_id: string;
   server_name: string;
-  type: "config_change" | "finding" | "cve" | "offline" | "alert_failed";
+  type: "config_change" | "finding" | "cve" | "offline" | "alert_failed" | "policy";
   severity: Severity;
   message: string;
   created_at: string;
   acknowledged: boolean;
-}
-
-export interface Db {
-  servers: Server[];
-  settings: Settings;
-  users: User[];
-  session_secret: string;
-  events: AppEvent[];
-  cve_synced_at: string | null;
-  cve_sync_errors: string[];
 }

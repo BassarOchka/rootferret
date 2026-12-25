@@ -69,7 +69,7 @@ func TestAccounts(t *testing.T) {
 }
 
 func TestParseClamAndQuote(t *testing.T) {
-	p, s := parseClam("/tmp/a: b.exe: Win.Test.EICAR_HDB-1 FOUND\n/x: OK\n")
+	p, s := ParseClam("/tmp/a: b.exe: Win.Test.EICAR_HDB-1 FOUND\n/x: OK\n")
 	if len(p) != 1 || p[0] != "/tmp/a: b.exe" || s[0] != "Win.Test.EICAR_HDB-1" {
 		t.Fatal(p, s)
 	}

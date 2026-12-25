@@ -5,7 +5,7 @@ import { EnvBadge, Status } from "@/components/ui";
 import { pageSession } from "@/lib/auth";
 import { syncRunning } from "@/lib/cve/sync";
 import { readDb } from "@/lib/db";
-import { ENVIRONMENTS, type Server } from "@/lib/types";
+import { ENVIRONMENTS, isImage, type Server } from "@/lib/types";
 import { openCounts, timeAgo, worst } from "@/lib/util";
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ env?: string }> }) {
@@ -18,7 +18,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
   const counts = shown.map((s) => openCounts(s.cves));
   const stats: [string, number, boolean][] = [
     ["servers", shown.length, false],
-    ["open CVEs exploited in attacks", shown.reduce((n, s) => n + s.cves.filter((c) => c.kev && c.ack_status === "open").length, 0), true],
+    ["open CVEs exploited in attacks", shown.reduce((n, s) => n + s.cves.filter((c) => c.kev && c.ack_status === "open" && !isImage(c.location)).length, 0), true],
     ["open critical CVEs", counts.reduce((n, c) => n + c.critical, 0), true],
     ["open high CVEs", counts.reduce((n, c) => n + c.high, 0), true],
     ["servers with alerts", shown.filter((s) => s.last_report && worst(s.last_report.findings) === "crit").length, true],
@@ -32,7 +32,7 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ e
             <Link key={e} href={e ? `/?env=${e}` : "/"} className={`btn px-2 py-1 text-xs ${(env ?? "") === e ? "border-accent text-accent dark:border-accent" : ""}`}>{e || "all"}</Link>
           ))}
         </nav>
-        {me.role === "admin" && <AddServer projects={projects} />}
+        {me.role === "admin" && <AddServer projects={projects} policies={db.policies.map(({ id, name }) => ({ id, name }))} />}
       </div>
       <dl className="mb-5 grid grid-cols-2 gap-4 border-b border-line pb-5 dark:border-line-dark sm:grid-cols-5">
         {stats.map(([label, n, bad]) => (
@@ -73,7 +73,7 @@ function Row({ s }: { s: Server }) {
       <td className="td"><span className="flex flex-wrap items-center gap-2"><Link href={`/servers/${s.id}`} className="break-all font-medium hover:text-accent">{s.name || "new server"}</Link><EnvBadge e={s.environment} /></span></td>
       <td className="td text-xs">{r ? <>{r.host.pretty_name || r.host.os_id}<br /><span className="hint font-mono">{r.host.kernel}</span></> : <span className="hint">waiting for the first report</span>}</td>
       <td className="td font-mono text-xs">{r?.packages.length ?? "–"}</td>
-      <td className="td font-mono text-xs"><Cves s={s} n={n} /></td>
+      <td className="td font-mono text-xs">{r ? <Link href={`/servers/${s.id}?tab=cves`} className="block hover:underline"><Cves s={s} n={n} /></Link> : "–"}</td>
       <td className="td">{r ? <Status s={worst(r.findings)} /> : "–"}</td>
       <td className="td text-xs">{s.offline_alerted ? <Status s="crit" text={timeAgo(s.last_seen)} /> : timeAgo(s.last_seen)}</td>
     </tr>

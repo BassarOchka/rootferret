@@ -8,6 +8,7 @@ services:
     image: rootferret:local
     volumes:
       - data:/data
+      - key:/key # encrypts stored credentials; back it up separately from the data
     environment:
       ROOTFERRET_SECURE_COOKIES: "true"
     extra_hosts:
@@ -38,5 +39,6 @@ services:
 
 volumes:
   data:
+  key:
   caddy-data:
   caddy-config:

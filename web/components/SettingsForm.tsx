@@ -79,6 +79,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         {check("alerts", "findings", "New critical findings: rootkits, malware, accounts")}
         {check("alerts", "config_changes", "Changes in critical config files")}
         {text("alerts", "offline_minutes", "Server silent for this many minutes (0 = off)", { type: "number" })}
+        {text("alerts", "dashboard_url", "Address of this dashboard, for links in alerts", { ph: "http://192.168.1.10:8081" })}
         <Field label="Update CVE data every N hours (0 = only by hand)"><input className="field" type="number" min={0} value={s.cve_sync_hours} onChange={(e) => setS({ ...s, cve_sync_hours: Number(e.target.value) })} /></Field>
       </>, { keys: ["alerts", "cve_sync_hours"] })}
       {section("telegram", "Telegram", "Create a bot with @BotFather and send it a message first.", <>{check("telegram", "enabled", "Send alerts to Telegram")}{text("telegram", "bot_token", "Bot token", { type: "password" })}{text("telegram", "chat_id", "Chat ID", { ph: "-1001234567890" })}</>, { test: true })}
@@ -89,7 +90,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
         {check("email", "secure", "TLS from the start (port 465). Off means STARTTLS when offered.")}
         {text("email", "user", "User")}{text("email", "password", "Password", { type: "password" })}{text("email", "from", "From")}{text("email", "to", "To (comma-separated)")}
       </>, { test: true })}
-      {section("webhook", "Webhook", "POST with JSON: title, text, severity, server, sent_at.", <>{check("webhook", "enabled", "Send alerts to a webhook")}{text("webhook", "url", "URL", { type: "password" })}</>, { test: true })}
+      {section("webhook", "Webhook", "POST with JSON: title, text, severity, server, url, sent_at.", <>{check("webhook", "enabled", "Send alerts to a webhook")}{text("webhook", "url", "URL", { type: "password" })}</>, { test: true })}
       {section("ldap", "Active Directory / LDAP sign-in", "Local accounts keep working if the directory is down.", <>
         {check("ldap", "enabled", "Let directory users sign in")}
         {text("ldap", "url", "Server URL", { ph: "ldaps://dc1.corp.local", hint: "Use ldaps://. With ldap:// passwords cross the network unencrypted." })}

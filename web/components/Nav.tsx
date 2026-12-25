@@ -7,7 +7,7 @@ import { ThemeToggle } from "./ThemeToggle";
 
 export function Nav({ username, admin, alerts }: { username: string; admin: boolean; alerts: number }) {
   const path = usePathname();
-  const links = [["/", "Servers"], ["/events", "Events"], ...(admin ? [["/settings", "Settings"]] : [])];
+  const links = [["/", "Servers"], ["/events", "Events"], ...(admin ? [["/analyst", "AI analyst"], ["/policies", "Policies"], ["/settings", "Settings"]] : [])];
   return (
     <header className="border-b border-line dark:border-line-dark">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
@@ -15,7 +15,7 @@ export function Nav({ username, admin, alerts }: { username: string; admin: bool
           <img src="/icon.svg" alt="" width={24} height={24} />
           {BRAND}
         </Link>
-        <nav className="flex gap-1">
+        <nav className="flex flex-wrap gap-1">
           {links.map(([href, label]) => {
             const on = href === "/" ? path === "/" || path.startsWith("/servers") : path.startsWith(href);
             return (

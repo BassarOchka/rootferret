@@ -1,12 +1,13 @@
-import { createHmac, randomBytes, scrypt, timingSafeEqual } from "crypto";
+import { createHmac, randomBytes, scrypt, timingSafeEqual } from "node:crypto";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { readDb, update } from "./db";
+import { type Db, readDb, update } from "./db";
 import { ldapLogin } from "./ldap";
-import type { Db, Role, User } from "./types";
+import type { Role, User } from "./types";
 
 const COOKIE = "rf_session";
 const MAX_AGE = 7 * 24 * 3600;
+const LDAP_MAX_AGE = 12 * 3600; // a disabled directory account loses access the same day
 
 export interface Session {
   username: string;
@@ -43,13 +44,14 @@ export async function startSession(username: string, role: Role, ldap: boolean) 
     db.session_secret ||= randomBytes(32).toString("hex");
     return { secret: db.session_secret, stamp: db.users.find((u) => u.username === username)?.salt.slice(0, 8) ?? "" };
   });
-  const exp = Math.floor(Date.now() / 1000) + MAX_AGE;
+  const maxAge = ldap ? LDAP_MAX_AGE : MAX_AGE;
+  const exp = Math.floor(Date.now() / 1000) + maxAge;
   (await cookies()).set(COOKIE, seal({ u: username, r: role, l: ldap, s: stamp, exp }, secret), {
     httpOnly: true,
     sameSite: "strict",
     secure: process.env.ROOTFERRET_SECURE_COOKIES === "true", // set when served over HTTPS
     path: "/",
-    maxAge: MAX_AGE,
+    maxAge,
   });
 }
 
@@ -86,6 +88,8 @@ type Handler = (req: Request, ctx: { params: Promise<any> }, session: Session) =
 /** For API routes: every route except login, setup and the agent endpoint. */
 export function guarded(role: Role, fn: Handler) {
   return async (req: Request, ctx: { params: Promise<any> }) => {
+    // sent by browsers over HTTPS; the SameSite cookie covers plain HTTP
+    if (req.method !== "GET" && !["same-origin", "none", null].includes(req.headers.get("sec-fetch-site"))) return Response.json({ error: "cross-site request refused" }, { status: 403 });
     const s = await getSession();
     if (!s) return Response.json({ error: "not signed in" }, { status: 401 });
     if (role === "admin" && s.role !== "admin") return Response.json({ error: "admin role required" }, { status: 403 });
@@ -94,13 +98,28 @@ export function guarded(role: Role, fn: Handler) {
 }
 
 // Brute-force brake: 10 failures per username per 15 minutes.
+const WINDOW = 15 * 60_000;
 const g = globalThis as unknown as { __rfFails?: Map<string, number[]> };
-const fails = (g.__rfFails ??= new Map());
-const recent = (u: string) => (fails.get(u) ?? []).filter((t: number) => t > Date.now() - 15 * 60_000);
+const fails = (g.__rfFails ??= new Map<string, number[]>());
+
+/** Counts the attempt BEFORE the slow password check, so that parallel
+ *  requests can't slip through together. */
+function tooMany(key: string): boolean {
+  const recent = (fails.get(key) ?? []).filter((t) => t > Date.now() - WINDOW);
+  if (recent.length >= 10) return true;
+  fails.delete(key); // re-inserted at the end: the map stays ordered by last attempt
+  fails.set(key, [...recent, Date.now()]);
+  for (const [k, times] of fails) {
+    if (fails.size <= 10_000 && times.at(-1)! > Date.now() - WINDOW) break;
+    fails.delete(k);
+  }
+  return false;
+}
 
 export async function login(username: string, password: string): Promise<{ error: string; status: number } | null> {
+  if (username.length > 128 || password.length > 1024) return { error: "wrong username or password", status: 401 };
   const key = username.toLowerCase();
-  if (recent(key).length >= 10) return { error: "too many failed attempts, try again in 15 minutes", status: 429 };
+  if (tooMany(key)) return { error: "too many failed attempts, try again in 15 minutes", status: 429 };
   const db = await readDb();
   const user = db.users.find((u) => u.username === username);
   // Hash even for unknown users, so timing doesn't reveal which names exist.
@@ -120,7 +139,5 @@ export async function login(username: string, password: string): Promise<{ error
     }
     if (r.error) error = r.error;
   }
-  if (fails.size > 10_000) fails.clear();
-  fails.set(key, [...recent(key), Date.now()]);
   return { error, status: 401 };
 }

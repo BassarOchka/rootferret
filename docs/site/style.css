@@ -82,6 +82,8 @@ code, pre { font-family: "IBM Plex Mono", ui-monospace, Consolas, monospace; fon
 .shot { margin: 2.5rem 0 0; }
 .shot img { display: block; width: 100%; height: auto; aspect-ratio: 2400 / 1350; object-fit: cover; object-position: left top; border: 1px solid var(--line); border-radius: 6px; }
 .shot figcaption { margin-top: 0.75rem; color: var(--muted); font-size: 0.95rem; }
+.scan { margin: 2.5rem 0 0; overflow-x: auto; }
+.scan img { display: block; width: 868px; max-width: none; height: auto; }
 .facts { margin: 0; }
 .facts div { padding-block: 1.1rem; border-bottom: 1px solid var(--line); }
 .facts div:first-child { padding-top: 0; }
@@ -104,6 +106,7 @@ td + td, th + th { padding-right: 0; }
 ul.plain { margin: 0; padding-left: 1.1rem; }
 ul.plain li { margin-bottom: 0.75rem; padding-left: 0.25rem; }
 footer { background: var(--soil); color: var(--fur); padding-block: 3.5rem; }
+footer .hi { display: block; margin-top: 1.5rem; }
 footer a { color: inherit; }
 footer .split p + p { margin-top: 0.75rem; }
 footer ul { list-style: none; margin: 0; padding: 0; }

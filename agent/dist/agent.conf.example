@@ -5,12 +5,17 @@ interval_seconds = 300
 insecure_tls = false
 # hostname_override = my-name
 
-# Scan for malware, application dependencies and containers: hours between
-# runs, 0 = off. Lists are comma-separated.
+# What runs here is set by the policy of this server in the dashboard. This file
+# has the last word: it can switch modules off, or ignore the dashboard.
+# Modules: system, config, web_logs, webshells, apps, containers, images, antivirus
+# modules_off = images,antivirus
+# policy = local
+
+# Where the modules look. Lists are comma-separated. scan_interval_hours set
+# here overrides the policy; 0 switches the slow scan off.
 # scan_interval_hours = 24
 # scan_paths = /tmp,/var/tmp,/dev/shm,/var/www,/srv,/home,/root,/usr/local/bin
 # app_paths = /opt,/srv,/var/www,/app,/home,/root,/usr/local
-# scan_containers = true
 # web_roots = /var/www,/srv,/usr/share/nginx/html
 
 # Access logs searched for SQL injection attempts (globs allowed).

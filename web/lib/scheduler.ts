@@ -1,3 +1,4 @@
+import { plainAlert } from "./alert";
 import { syncCves, syncRunning } from "./cve/sync";
 import { pushEvent, readDb, update } from "./db";
 import { notify } from "./notify";
@@ -10,10 +11,10 @@ export async function tick(now = Date.now()) {
   for (const s of down) {
     const text = `no reports for more than ${min} minutes: the server or its agent is down`;
     await update((d) => {
-      const x = d.servers.find((y) => y.id === s.id);
+      const x = d.server(s.id);
       if (x) { x.offline_alerted = true; pushEvent(d, x, "offline", "crit", text); }
     });
-    await notify(db.settings, s, "crit", text);
+    await notify(db.settings, s, plainAlert("crit", "server is silent", text));
   }
   const h = db.settings.cve_sync_hours;
   const due = h > 0 && (!db.cve_synced_at || now - Date.parse(db.cve_synced_at) > h * 3600_000);

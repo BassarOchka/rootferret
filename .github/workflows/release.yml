@@ -19,7 +19,6 @@ jobs:
       - uses: softprops/action-gh-release@v3
         with:
           files: release/*
-          generate_release_notes: true
   image:
     runs-on: ubuntu-latest
     steps:

@@ -3,6 +3,7 @@ import { mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
+import { cveAlert, render, shortPlace, STYLES } from "../lib/alert.ts";
 import { matchArch } from "../lib/cve/arch.ts";
 import { cvss3 } from "../lib/cve/cvss.ts";
 import { parseKev } from "../lib/cve/kev.ts";
@@ -135,4 +136,34 @@ test("arch groups", () => {
   assert.deepEqual(m("3.0.7-4"), ["CVE-1", "CVE-2"]);
   assert.deepEqual(m("3.0.8-1"), ["CVE-2"]);
   assert.deepEqual(m("1:1.0-1"), ["CVE-2"]);
+});
+
+test("alerts are short, grouped by package and safe", () => {
+  const c = (cve_id: string, pkg: string, severity: any, kev: boolean, location: string, installed = "2.8.1", fixed: string | null = "2.17.1"): any =>
+    ({ cve_id, package: pkg, severity, kev, location, installed_version: installed, fixed_version: fixed });
+  const log4j = "org.apache.logging.log4j:log4j-core";
+  const dir = "/home/me/.minecraft/libraries/org/apache/logging/log4j/log4j-core";
+  const a = cveAlert([
+    c("CVE-2026-1", "krew", "critical", false, "/opt/krew"),
+    c("CVE-2021-44228", log4j, "critical", true, `${dir}/2.8.1`, "2.8.1", "2.15.0"), c("CVE-2021-45046", log4j, "critical", true, `${dir}/2.8.1`), c("CVE-2021-45046", log4j, "critical", true, `${dir}/2.15.0`, "2.15.0"),
+    c("CVE-2026-2", log4j, "high", false, `${dir}/2.8.1`),
+    ...Array.from({ length: 300 }, (_, i) => c(`CVE-2025-${i + 1000}`, `<b>p${i}`, "high", false, "/srv/a")),
+  ]);
+  assert.equal(a.headline, "304 CVEs need attention");
+  const text = render(a.lines, STYLES.plain);
+  assert.match(text, /^2 exploited in attacks, 3 critical, 301 high\n/);
+  assert.match(text, /log4j-core 2\.8\.1, 2\.15\.0, update to 2\.17\.1\nCVE-2021-44228, CVE-2021-45046, and 1 not known to be exploited\n\/home\/me\/\.minecraft\/…\/2\.8\.1 and 1 more place/);
+  assert.match(text, /And 297 more packages\.$/);
+  assert.ok(text.length < 900, String(text.length));
+  assert.ok(render(a.lines, STYLES.telegram).includes("<b>&lt;b&gt;p0</b>"));
+  const cut = render(Array.from({ length: 99 }, () => [{ b: "x".repeat(90) }]), STYLES.telegram, 500, [{ href: "http://d/", text: "Open" }]);
+  assert.ok(cut.length <= 510 && cut.split("<b>").length === cut.split("</b>").length && cut.endsWith("</a>"));
+  assert.equal(shortPlace("container web: /app/a/b/c/d/e/f"), "container web: /app/a/b/…/f");
+});
+
+test("Go advisories for other systems are recognized", () => {
+  const v = (goos?: string[]) => ({ id: "GO-2022-0535", aliases: ["CVE-2020-0601"], affected: [{ package: { ecosystem: "Go", name: "stdlib" }, ecosystem_specific: { imports: [{ path: "crypto/x509", ...(goos ? { goos } : {}) }] } }] });
+  assert.deepEqual(reduceVuln(v(["windows"])).os, ["windows"]);
+  assert.equal(reduceVuln(v()).os, undefined);
+  assert.equal(reduceVuln({ id: "GHSA-x", affected: [{}] }).os, undefined);
 });

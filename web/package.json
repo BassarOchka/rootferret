@@ -1,12 +1,12 @@
 {
   "name": "rootferret-web",
-  "version": "0.4.1",
+  "version": "0.6.4",
   "private": true,
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "test": "node --experimental-strip-types --test tests/cve.test.ts",
+    "test": "node --experimental-strip-types --test tests/cve.test.ts tests/store.test.ts",
     "test:live": "node --experimental-strip-types tests/live.ts"
   },
   "dependencies": {

@@ -11,15 +11,33 @@ RestartSec=10
 # Read-only view of the system. PrivateTmp and ProtectHome=yes are left out on
 # purpose: they would hide /tmp and /home, which the agent has to inspect.
 NoNewPrivileges=yes
+# Root, but with a few of its rights: read any file, look into any process, and
+# hand the parsing of container RPM databases to an unprivileged user.
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH CAP_SYS_PTRACE CAP_CHOWN CAP_SETUID CAP_SETGID
+AmbientCapabilities=
 ProtectSystem=strict
 # scratch space for reading the RPM databases of containers
 CacheDirectory=rootferret
-CacheDirectoryMode=0700
+CacheDirectoryMode=0711
 ProtectHome=read-only
 ProtectKernelTunables=yes
 ProtectControlGroups=yes
 RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
 RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+# PrivateDevices is left out as well: malware hides in /dev and /dev/shm.
+DevicePolicy=closed
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+KeyringMode=private
+UMask=0077
 LockPersonality=yes
 CPUQuota=20%
 MemoryMax=512M

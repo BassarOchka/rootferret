@@ -68,7 +68,7 @@
         <li class="find">
           <h3>Holes inside apps and containers</h3>
           <p><code>log4j-core 2.14.1</code> packed into a JAR has CVE&#8209;2021&#8209;44228. Fixed in 2.15.0.</p>
-          <details><summary>What it reads</summary><p>npm, PyPI, Go, Java, PHP, Ruby, Rust and .NET dependencies, on the server and in running containers.</p></details>
+          <details><summary>What it reads</summary><p>npm, PyPI, Go, Java, PHP, Ruby, Rust and .NET dependencies, on the server, in running containers and in stored images.</p></details>
         </li>
         <li class="find">
           <h3>Signs of a rootkit</h3>
@@ -109,18 +109,33 @@
   </div>
 </section>
 
+<section class="part">
+  <div class="wrap">
+    <h2>You see what the agent is doing</h2>
+    <p class="lead">Choose in the dashboard what is checked on which servers, press Scan now and watch it work. What is not checked is listed too, with the reason.</p>
+    <figure class="scan">
+      <picture>
+        <source media="(prefers-reduced-motion: reduce) and (prefers-color-scheme: dark)" srcset="site/scan-dark.png">
+        <source media="(prefers-reduced-motion: reduce)" srcset="site/scan-light.png">
+        <source media="(prefers-color-scheme: dark)" srcset="site/scan-dark.gif">
+        <img src="site/scan-light.gif" width="868" height="120" loading="lazy" alt="Scan status: a ferret digs while applications, containers, images, webshells and antivirus are ticked off">
+      </picture>
+    </figure>
+  </div>
+</section>
+
 <section class="part" id="how">
   <div class="wrap split">
     <div>
       <h2>Agents report in, nobody reaches out to them</h2>
-      <p class="lead">Your servers need no open ports. The dashboard can ask an agent for one thing only, to scan now. It cannot send commands.</p>
+      <p class="lead">Your servers need no open ports. The dashboard can ask an agent to scan now and choose which checks it runs. It cannot send commands.</p>
     </div>
     <dl class="facts">
       <div><dt>Agent</dt><dd>Go, standard library only. One static file of about 8&nbsp;MB that runs as a system service with root rights and only reads your files.</dd></div>
       <div><dt>Dashboard</dt><dd>Next.js, React and TypeScript with an SQLite database, in one Docker container.</dd></div>
       <div><dt>CVE data</dt><dd>OSV.dev, the Arch Linux security tracker, Microsoft MSRC and the CISA list of exploited vulnerabilities.</dd></div>
       <div><dt>What leaves your network</dt><dd>Package names and versions, to look up CVEs. Alerts and AI analysis go only to the services you set up.</dd></div>
-      <div><dt>Alerts</dt><dd>Telegram, Slack, email or a webhook.</dd></div>
+      <div><dt>Alerts</dt><dd>Telegram, Slack, email or a webhook. One short message, the most dangerous first.</dd></div>
       <div><dt>Sign-in</dt><dd>Local accounts, Active Directory or LDAP, with admin and read-only roles.</dd></div>
     </dl>
   </div>
@@ -185,6 +200,10 @@ sudo ./install.sh http://DASHBOARD:8081 TOKEN</code></pre></div>
   <div class="wrap split">
     <div>
       <h2>Found a bug, or have an idea?</h2>
+      <picture>
+        <source media="(prefers-reduced-motion: reduce)" srcset="site/ferret-hi.png">
+        <img class="hi" src="site/ferret-hi.gif" width="159" height="177" loading="lazy" alt="">
+      </picture>
     </div>
     <div>
       <ul>

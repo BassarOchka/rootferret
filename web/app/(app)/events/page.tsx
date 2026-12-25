@@ -1,11 +1,12 @@
 import Link from "next/link";
 import { AckAll } from "@/components/AckEvents";
+import { Ferret } from "@/components/Ferret";
 import { Status } from "@/components/ui";
 import { pageSession } from "@/lib/auth";
 import { readDb } from "@/lib/db";
 import { timeAgo } from "@/lib/util";
 
-const TYPE = { config_change: "Config change", finding: "Security check", cve: "New CVEs", offline: "Offline", alert_failed: "Alert not sent" };
+const TYPE = { config_change: "Config change", finding: "Security check", cve: "New CVEs", offline: "Offline", alert_failed: "Alert not sent", policy: "Policy" };
 
 export default async function Page({ searchParams }: { searchParams: Promise<{ all?: string }> }) {
   const me = await pageSession();
@@ -20,7 +21,13 @@ export default async function Page({ searchParams }: { searchParams: Promise<{ a
         <Link className="btn" href={all ? "/events" : "/events?all=1"}>{all ? "Hide acknowledged" : "Show all"}</Link>
         {me.role === "admin" && list.some((e) => !e.acknowledged) && <AckAll />}
       </div>
-      {!list.length && <p className="rounded-md border border-dashed border-line py-14 text-center text-sm dark:border-line-dark">Nothing new. Changed config files, new critical findings and CVEs show up here.</p>}
+      {!list.length && (
+        <div className="rounded-md border border-dashed border-line px-4 py-12 text-center text-sm dark:border-line-dark">
+          <div className="mb-3 flex justify-center"><Ferret kind="sleep" /></div>
+          <p>{all ? "No events yet." : "Nothing new."}</p>
+          <p className="hint mt-2">Changed config files, new critical findings and CVEs show up here.</p>
+        </div>
+      )}
       <ul>
         {list.map((e) => (
           <li key={e.id} className={`row flex flex-wrap gap-x-4 gap-y-1 py-2.5 text-sm ${e.acknowledged ? "opacity-60" : ""}`}>

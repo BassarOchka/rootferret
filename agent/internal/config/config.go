@@ -20,13 +20,15 @@ type Config struct {
 	InsecureTLS      bool
 	HostnameOverride string
 
-	ScanInterval time.Duration // malware scan cadence; 0 disables it
-	ScanPaths    []string
-	AppPaths     []string // searched for application dependencies
-	Containers   bool     // look inside running containers
-	WebRoots     []string // searched for webshells
-	WebLogs      []string // globs of access logs searched for SQL injection
-	WatchFiles   []string // extra globs for config-change detection
+	ScanInterval    time.Duration // cadence of the slow scan; 0 disables it
+	ScanIntervalSet bool          // set here, so the policy doesn't change it
+	LocalPolicy     bool          // ignore the policy of the dashboard
+	ModulesOff      map[string]bool
+	ScanPaths       []string
+	AppPaths        []string // searched for application dependencies
+	WebRoots        []string // searched for webshells
+	WebLogs         []string // globs of access logs searched for SQL injection
+	WatchFiles      []string // extra globs for config-change detection
 }
 
 func DefaultPath() string {
@@ -37,7 +39,7 @@ func DefaultPath() string {
 }
 
 func defaults() *Config {
-	c := &Config{Interval: 5 * time.Minute, ScanInterval: 24 * time.Hour, Containers: true}
+	c := &Config{Interval: 5 * time.Minute, ScanInterval: 24 * time.Hour, ModulesOff: map[string]bool{}}
 	if runtime.GOOS == "windows" {
 		c.AppPaths = []string{`C:\inetpub`}
 		c.WebRoots = []string{`C:\inetpub\wwwroot`}
@@ -120,14 +122,22 @@ func Load(path string) (*Config, error) {
 			c.HostnameOverride = v
 		case "scan_interval_hours":
 			if n, err := strconv.Atoi(v); err == nil && n >= 0 {
-				c.ScanInterval = time.Duration(n) * time.Hour
+				c.ScanInterval, c.ScanIntervalSet = time.Duration(n)*time.Hour, true
 			}
 		case "scan_paths":
 			c.ScanPaths = list(v)
 		case "app_paths":
 			c.AppPaths = list(v)
 		case "scan_containers":
-			c.Containers = v != "false" && v != "0"
+			if v == "false" || v == "0" { // before 0.6
+				c.ModulesOff["containers"], c.ModulesOff["images"] = true, true
+			}
+		case "policy":
+			c.LocalPolicy = v == "local"
+		case "modules_off":
+			for _, m := range list(v) {
+				c.ModulesOff[m] = true
+			}
 		case "web_roots":
 			c.WebRoots = list(v)
 		case "web_logs":

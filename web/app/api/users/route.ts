@@ -12,6 +12,7 @@ export const POST = guarded("admin", async (req, _ctx, me) => {
   const username = str(b.username, 64);
   const role: Role = b.role === "admin" ? "admin" : "viewer";
   if (!/^[\w.@-]{2,64}$/.test(username)) return bad("username: 2-64 letters, digits or . _ @ -");
+  if (String(b.password ?? "").length > 1024) return bad("password is too long");
   if (String(b.password ?? "").length < 10) return bad("password must be at least 10 characters");
   const u = await makeUser(username, String(b.password), role);
   const ok = await update((db) => {

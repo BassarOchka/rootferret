@@ -10,7 +10,7 @@ export const POST = guarded("admin", async (req, { params }, session) => {
   if (!["open", "acknowledged", "ignored"].includes(b.status) || !Array.isArray(b.items)) return bad("expected items and status");
   const keys = new Set(b.items.map(String));
   const n = await update((db) => {
-    const s = db.servers.find((x) => x.id === id);
+    const s = db.server(id);
     if (!s) return -1;
     let n = 0;
     for (const c of s.cves) {

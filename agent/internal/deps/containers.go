@@ -33,17 +33,21 @@ type container struct {
 
 // Containers reads the file systems of RUNNING containers through
 // /proc/PID/root. That covers Docker, Podman, containerd and Kubernetes alike.
-func Containers(deadline time.Time) []Source {
+// used collects the images they were started from.
+func Containers(deadline time.Time, used map[string]bool) []Source {
 	var out []Source
-	byImage := map[string]bool{}
-	for _, c := range running() {
+	list := running()
+	for i, c := range list {
 		// containers started from one image share their packages
-		if c.imageID != "" && byImage[c.imageID] {
+		if c.imageID != "" && used[c.imageID] {
 			continue
 		}
-		byImage[c.imageID] = true
+		if c.imageID != "" {
+			used[c.imageID] = true
+		}
 		out = append(out, c.scan(deadline)...)
-		if time.Now().After(deadline) || len(out) >= maxSources {
+		if rest := len(list) - i - 1; rest > 0 && (time.Now().After(deadline) || len(out) >= maxSources) {
+			out = append(out, incomplete("containers", fmt.Sprintf("the scan reached its limit before %d more container(s)", rest)))
 			break
 		}
 	}
@@ -67,7 +71,7 @@ func running() []container {
 	if len(byID) == 0 {
 		return nil
 	}
-	for _, sock := range []string{"/var/run/docker.sock", "/run/podman/podman.sock"} {
+	for _, sock := range sockets {
 		for _, d := range list(sock) {
 			if c, ok := byID[d.ID]; ok {
 				c.image, c.imageID = d.Image, d.ImageID
@@ -98,21 +102,52 @@ type listed struct {
 	Names              []string
 }
 
-// list asks for container names and images. This GET is the only request ever
-// made to the container engine.
-func list(sock string) []listed {
-	c := http.Client{Timeout: 10 * time.Second, Transport: &http.Transport{
-		DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-			return (&net.Dialer{}).DialContext(ctx, "unix", sock)
-		},
-	}}
-	resp, err := c.Get("http://engine/containers/json")
+var sockets = []string{"/var/run/docker.sock", "/run/podman/podman.sock"}
+
+// HasEngine: a Docker or Podman socket is there.
+func HasEngine() bool {
+	for _, s := range sockets {
+		if st, err := os.Stat(s); err == nil && st.Mode()&os.ModeSocket != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// HasContainers also covers Kubernetes, which has neither socket.
+func HasContainers() bool { return HasEngine() || len(running()) > 0 }
+
+// get is the only way to the container engine, and it can only read.
+func get(sock, p string, timeout time.Duration) (*http.Response, error) {
+	c := http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{DisableKeepAlives: true, DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, "unix", sock)
+		}},
+		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
+	}
+	resp, err := c.Get("http://engine" + p)
 	if err != nil {
-		return nil
+		return nil, err
+	}
+	if resp.StatusCode != http.StatusOK {
+		resp.Body.Close()
+		return nil, fmt.Errorf("the container engine answered %s", resp.Status)
+	}
+	return resp, nil
+}
+
+func getJSON(sock, p string, v any) error {
+	resp, err := get(sock, p, 30*time.Second)
+	if err != nil {
+		return err
 	}
 	defer resp.Body.Close()
-	var l []listed
-	_ = json.NewDecoder(resp.Body).Decode(&l)
+	return json.NewDecoder(io.LimitReader(resp.Body, maxFile)).Decode(v)
+}
+
+func list(sock string) (l []listed) {
+	_ = getJSON(sock, "/containers/json", &l)
 	return l
 }
 
@@ -126,7 +161,7 @@ func (c container) scan(deadline time.Time) []Source {
 	}
 	defer root.Close()
 	if c.image == "" { // Kubernetes: the hostname is the pod name
-		if h := strings.TrimSpace(string(readFile(root.FS(), "etc/hostname"))); hostname.MatchString(h) {
+		if h := strings.TrimSpace(string(readFile(rootFS(root), "etc/hostname"))); hostname.MatchString(h) {
 			c.name = h
 		}
 	}
@@ -134,7 +169,8 @@ func (c container) scan(deadline time.Time) []Source {
 	if c.image != "" && !strings.HasPrefix(c.image, "sha256:") {
 		label += " (" + c.image + ")"
 	}
-	return scanRoot(root.FS(), label, deadline)
+	env, _ := os.ReadFile(fmt.Sprintf("/proc/%d/environ", c.pid)) // only the versions in runtimeList are looked at
+	return append(scanRoot(rootFS(root), label, deadline), runtimes(rootFS(root), label, strings.Split(string(env), "\x00"))...)
 }
 
 func scanRoot(fsys fs.FS, label string, deadline time.Time) []Source {
@@ -160,9 +196,15 @@ func scanRoot(fsys fs.FS, label string, deadline time.Time) []Source {
 		}
 		f.walk(fsys, d.Name(), show)
 	}
-	extra := []string{"usr/local", "usr/src", "usr/app", "usr/share/nginx/html", "var/www", "var/lib/app", "usr/lib/node_modules"}
+	// Images often put a program straight into /usr/bin, past the package manager.
+	extra := []string{"usr/local", "usr/src", "usr/app", "usr/share/nginx/html", "var/www", "var/lib/app", "usr/lib/node_modules", "usr/bin", "usr/sbin"}
+	for _, d := range top { // usually links to the ones above
+		if n := d.Name(); d.IsDir() && (n == "bin" || n == "sbin") {
+			extra = append(extra, n)
+		}
+	}
 	if len(pkgs) == 0 { // built from scratch: programs may be anywhere
-		extra = append(extra, "bin", "sbin", "usr/bin", "usr/sbin", "usr/lib", "lib")
+		extra = append(extra, "usr/lib", "lib")
 	}
 	for _, p := range extra {
 		if st, err := fs.Stat(fsys, p); err == nil && st.IsDir() {
@@ -201,8 +243,24 @@ func copyRpmDB(fsys fs.FS, dir string, ents []fs.DirEntry) (string, error) {
 	return tmp, nil
 }
 
+func giveToNobody(dir string) error {
+	if os.Geteuid() != 0 {
+		return nil
+	}
+	ents, err := os.ReadDir(dir)
+	for _, e := range ents {
+		if err == nil {
+			err = os.Lchown(filepath.Join(dir, e.Name()), run.Nobody, run.Nobody)
+		}
+	}
+	if err == nil {
+		err = os.Lchown(dir, run.Nobody, run.Nobody)
+	}
+	return err
+}
+
 func copyFile(fsys fs.FS, from, to string, left *int64) error {
-	in, err := fsys.Open(from)
+	in, err := openRegular(fsys, from)
 	if err != nil {
 		return err
 	}
@@ -267,8 +325,15 @@ func osPackages(fsys fs.FS) (pkgs []collect.Package, mgr, note string) {
 		if err != nil {
 			return nil, "rpm", "The RPM database of this image could not be copied: " + err.Error()
 		}
-		defer os.RemoveAll(tmp)
-		out, _, err := run.Cmd(time.Minute, "rpm", append([]string{"--dbpath", tmp}, collect.RpmQuery...)...)
+		defer func() {
+			_ = os.Lchown(tmp, os.Geteuid(), os.Getegid()) // the service has no right to delete in a directory of nobody
+			os.RemoveAll(tmp)
+		}()
+		// The file comes from the container, so it is parsed without root rights.
+		if err = giveToNobody(tmp); err != nil {
+			return nil, "rpm", "The RPM database of this image could not be prepared: " + err.Error()
+		}
+		out, _, err := run.AsNobody(time.Minute, "rpm", append([]string{"--dbpath", tmp}, collect.RpmQuery...)...)
 		if pkgs = collect.ParseRpm(out); len(pkgs) == 0 {
 			return nil, "rpm", fmt.Sprintf("The RPM database of this image could not be read (%v).", err)
 		}

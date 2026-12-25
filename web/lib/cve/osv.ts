@@ -1,6 +1,6 @@
 // OSV.dev aggregates the distros' own advisories (Debian, Ubuntu, Red Hat,
 // Rocky, Alma, SUSE, Alpine) and compares versions with each distro's rules.
-import { mkdir, readFile, rename, writeFile } from "fs/promises";
+import { mkdir, readFile, rename, rm, writeFile } from "fs/promises";
 import path from "path";
 import type { CveRaw, CveSeverity, HostFacts, Package } from "../types.ts";
 import { cvss3, scoreToSeverity } from "./cvss.ts";
@@ -49,10 +49,10 @@ export function ecosystems(h: HostFacts): string[] | null {
 }
 
 /** Something to look up: an OS (host) or an application ecosystem (eco). */
-export interface Target { id: string; location: string; host?: HostFacts; eco?: string; packages: Package[] }
+export interface Target { id: string; location: string; host?: HostFacts; eco?: string; goos?: string; packages: Package[] }
 
 /** Application ecosystems the agent reports, named as OSV names them. */
-export const APP_ECOSYSTEMS = ["npm", "PyPI", "Go", "Maven", "Packagist", "RubyGems", "crates.io", "NuGet"];
+export const APP_ECOSYSTEMS = ["npm", "PyPI", "Go", "Maven", "Packagist", "RubyGems", "crates.io", "NuGet", "Bitnami"];
 
 interface Query { eco: string; name: string; version: string }
 const qkey = (q: Query) => `${q.eco}|${q.name}|${q.version}`;
@@ -104,7 +104,7 @@ async function pool<T>(items: T[], n: number, fn: (x: T) => Promise<void>) {
 }
 
 /** Compact form of an advisory, kept on disk so it is downloaded once. */
-export interface Rec { m: string; c: string[]; s: CveSeverity; f: Record<string, string[]>; a?: string; skip?: boolean }
+export interface Rec { m: string; c: string[]; s: CveSeverity; f: Record<string, string[]>; a?: string; skip?: boolean; os?: string[] }
 
 const SEV: Record<string, CveSeverity> = {
   critical: "critical", high: "high", important: "high", medium: "medium", moderate: "medium", low: "low", negligible: "low",
@@ -128,9 +128,12 @@ export function reduceVuln(v: any): Rec {
   }
   const urg = (v.affected ?? []).map((a: any) => a.ecosystem_specific?.urgency).filter(Boolean);
   const skip = !!v.withdrawn || (urg.length > 0 && urg.every((u: string) => u === "unimportant"));
+  // Go says when only some systems are affected, such as CVE-2020-0601: Windows
+  const uses: any[] = (v.affected ?? []).flatMap((a: any) => a.ecosystem_specific?.imports ?? [{}]);
+  const os = uses.length && uses.every((x) => x.goos?.length) ? [...new Set<string>(uses.flatMap((x) => x.goos))] : undefined;
   // the same bug in GitHub's database, which rates what others leave unrated
   const ghsa = sev === "unknown" && cves.length === 1 ? (v.aliases ?? []).find((x: string) => x.startsWith("GHSA-")) : undefined;
-  return { m: v.modified, c: cves.length ? cves : [v.id], s: sev, f: fixed, ...(ghsa ? { a: ghsa } : {}), ...(skip ? { skip } : {}) };
+  return { m: v.modified, c: cves.length ? cves : [v.id], s: sev, f: fixed, ...(ghsa ? { a: ghsa } : {}), ...(skip ? { skip } : {}), ...(os ? { os } : {}) };
 }
 
 /** Severity from the official CVE record, including the score CISA adds to it. */
@@ -212,7 +215,7 @@ export async function osvLookup(targets: Target[], dataDir: string) {
   }
 
   // 2. details of advisories that are new or changed since the last sync
-  const file = path.join(dataDir, "osv-cache-3.json");
+  const file = path.join(dataDir, "osv-cache-4.json");
   const old: Record<string, Rec> = await readFile(file, "utf-8").then(JSON.parse).catch(() => ({}));
   const wanted = new Map([...hits.values()].flat().map((v) => [v.id, v.modified]));
   const recs: Record<string, Rec> = {};
@@ -241,6 +244,7 @@ export async function osvLookup(targets: Target[], dataDir: string) {
   await mkdir(dataDir, { recursive: true });
   await writeFile(`${file}.tmp`, JSON.stringify(recs));
   await rename(`${file}.tmp`, file);
+  await rm(path.join(dataDir, "osv-cache-3.json"), { force: true }); // of 0.6.1 and older
 
   const matches = new Map<string, CveRaw[]>();
   const failedTargets = new Set<string>();
@@ -251,7 +255,7 @@ export async function osvLookup(targets: Target[], dataDir: string) {
       for (const q of targetQueries(h, p)) {
         for (const { id } of hits.get(qkey(q)) ?? []) {
           const r = recs[id];
-          if (r?.skip) continue;
+          if (r?.skip || (r?.os && h.goos && !r.os.includes(h.goos))) continue;
           const pkg = h.eco ? p.name : q.name === "linux" ? "linux" : p.source || p.name;
           for (const cve of r?.c ?? [id]) {
             const k = `${cve}|${pkg}`;

@@ -10,14 +10,64 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"regexp"
 	"strings"
 )
 
-func dirFS(p string) fs.FS { return os.DirFS(p) }
+// nonblockFS opens files without waiting, which only matters for a pipe that
+// takes a file's place between the check and the opening.
+type nonblockFS struct {
+	fs.FS
+	open func(name string) (*os.File, error)
+}
+
+func (f nonblockFS) Open(name string) (fs.File, error) {
+	if !fs.ValidPath(name) {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: fs.ErrInvalid}
+	}
+	h, err := f.open(name)
+	if err != nil {
+		return nil, err // not a typed nil
+	}
+	return h, nil
+}
+
+func (f nonblockFS) Stat(name string) (fs.FileInfo, error)      { return fs.Stat(f.FS, name) }
+func (f nonblockFS) ReadDir(name string) ([]fs.DirEntry, error) { return fs.ReadDir(f.FS, name) }
+
+func dirFS(p string) fs.FS {
+	return nonblockFS{os.DirFS(p), func(n string) (*os.File, error) {
+		return os.OpenFile(filepath.Join(p, filepath.FromSlash(n)), os.O_RDONLY|nonblock, 0)
+	}}
+}
+
+func rootFS(r *os.Root) fs.FS {
+	return nonblockFS{r.FS(), func(n string) (*os.File, error) { return r.OpenFile(n, os.O_RDONLY|nonblock, 0) }}
+}
+
+// openRegular opens p only if it is an ordinary file. Opening a pipe would
+// block the agent for good, and opening a device can have side effects; whoever
+// controls a container or a home directory can put either in place of a file.
+func openRegular(fsys fs.FS, p string) (fs.File, error) {
+	if st, err := fs.Stat(fsys, p); err != nil {
+		return nil, err
+	} else if !st.Mode().IsRegular() {
+		return nil, fs.ErrInvalid
+	}
+	f, err := fsys.Open(p)
+	if err != nil {
+		return nil, err
+	}
+	if st, err := f.Stat(); err != nil || !st.Mode().IsRegular() { // replaced in between
+		f.Close()
+		return nil, fs.ErrInvalid
+	}
+	return f, nil
+}
 
 func readFile(fsys fs.FS, p string) []byte {
-	f, err := fsys.Open(p)
+	f, err := openRegular(fsys, p)
 	if err != nil {
 		return nil
 	}
@@ -56,13 +106,14 @@ func (f *finder) file(fsys fs.FS, p, name string, d fs.DirEntry, show func(strin
 	case strings.HasSuffix(name, ".deps.json"):
 		parseDotnet(readFile(fsys, p), add("NuGet"))
 	case ext == ".jar" || ext == ".war" || ext == ".ear":
-		if h, err := fsys.Open(p); err == nil {
+		if h, err := openRegular(fsys, p); err == nil {
 			defer h.Close()
 			st, e := h.Stat()
 			if r, ok := h.(io.ReaderAt); ok && e == nil {
 				type np struct{ n, v string }
 				var in []np
-				parseJar(r, st.Size(), 0, func(n, v string) { in = append(in, np{n, v}) })
+				budget := int64(1 << 30)
+				parseJar(r, st.Size(), 0, &budget, func(n, v string) { in = append(in, np{n, v}) })
 				loc := show(p)
 				if len(in) == 1 && ext == ".jar" { // a plain library: list the lib directory once
 					loc = show(path.Dir(p))
@@ -188,7 +239,7 @@ func (f *finder) pyDist(fsys fs.FS, p, loc string) {
 // --- Go
 
 func (f *finder) goBinary(fsys fs.FS, p, loc string) {
-	h, err := fsys.Open(p)
+	h, err := openRegular(fsys, p)
 	if err != nil {
 		return
 	}
@@ -230,15 +281,20 @@ func goVersion(v string) string {
 
 // --- Java
 
-func parseJar(r io.ReaderAt, size int64, depth int, add func(n, v string)) {
+// parseJar unpacks at most budget bytes in total, so an archive made to
+// explode can't keep the scan busy.
+func parseJar(r io.ReaderAt, size int64, depth int, budget *int64, add func(n, v string)) {
 	z, err := zip.NewReader(r, size)
 	if err != nil {
 		return
 	}
 	for _, e := range z.File {
+		if *budget <= 0 {
+			return
+		}
 		switch {
 		case strings.HasPrefix(e.Name, "META-INF/maven/") && strings.HasSuffix(e.Name, "/pom.properties"):
-			b := readZip(e, 1<<20)
+			b := readZip(e, 1<<20, budget)
 			kv := map[string]string{}
 			for _, line := range strings.Split(string(b), "\n") {
 				if k, v, ok := strings.Cut(strings.TrimSpace(line), "="); ok {
@@ -249,20 +305,21 @@ func parseJar(r io.ReaderAt, size int64, depth int, add func(n, v string)) {
 				add(kv["groupId"]+":"+kv["artifactId"], kv["version"])
 			}
 		case depth < 2 && strings.HasSuffix(e.Name, ".jar"): // Spring Boot, WAR
-			if b := readZip(e, maxFile); b != nil {
-				parseJar(bytes.NewReader(b), int64(len(b)), depth+1, add)
+			if b := readZip(e, maxFile, budget); b != nil {
+				parseJar(bytes.NewReader(b), int64(len(b)), depth+1, budget, add)
 			}
 		}
 	}
 }
 
-func readZip(e *zip.File, limit int64) []byte {
+func readZip(e *zip.File, limit int64, budget *int64) []byte {
 	h, err := e.Open()
 	if err != nil {
 		return nil
 	}
 	defer h.Close()
 	b, err := io.ReadAll(io.LimitReader(h, limit+1)) // the size in the header can lie
+	*budget -= int64(len(b))
 	if err != nil || int64(len(b)) > limit {
 		return nil
 	}

@@ -6,8 +6,7 @@ export const GET = guarded("viewer", async () => Response.json((await readDb()).
 /** {ids: [...]} or {all: true} */
 export const POST = guarded("admin", async (req) => {
   const b = await req.json().catch(() => ({}));
-  await update((db) => {
-    for (const e of db.events) if (b.all || (b.ids ?? []).includes(e.id)) e.acknowledged = true;
-  });
+  const ids = Array.isArray(b.ids) ? b.ids.slice(0, 1000).map(String) : [];
+  await update((db) => db.acknowledgeEvents(b.all ? "all" : ids));
   return Response.json({ ok: true });
 });

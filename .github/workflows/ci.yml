@@ -31,7 +31,8 @@ jobs:
       - uses: actions/setup-go@v7
         with: { go-version: stable, cache: false }
       - run: ./agent/build.sh
-      - run: sudo ./agent/install.sh http://localhost:8081 "$(node scripts/smoke.mjs token)"
+      - run: docker compose logs dashboard > setup.log
+      - run: sudo ./agent/install.sh http://localhost:8081 "$(SETUP_LOG=setup.log node scripts/smoke.mjs token)"
       - run: node scripts/smoke.mjs check ubuntu rootferret-dashboard # finds its own container, too
       - if: always()
         run: |
@@ -46,6 +47,7 @@ jobs:
     runs-on: ${{ matrix.os }}
     env:
       ROOTFERRET_DATA_DIR: ${{ github.workspace }}\data
+      ROOTFERRET_KEY_FILE: ${{ github.workspace }}\key\secret.key
       PORT: 8081
     steps:
       - uses: actions/checkout@v7
@@ -62,12 +64,13 @@ jobs:
       - name: Install the agent and wait for its report
         shell: pwsh
         run: |
-          Start-Process node "web\.next\standalone\server.js" -RedirectStandardError web.err
+          Start-Process node "web\.next\standalone\server.js" -RedirectStandardError web.err -RedirectStandardOutput web.log
           for ($i = 0; $i -lt 30; $i++) { try { Invoke-RestMethod http://localhost:8081/api/health; break } catch { Start-Sleep 1 } }
+          $env:SETUP_LOG = "web.log"
           $token = node scripts/smoke.mjs token
           powershell -ExecutionPolicy Bypass -File agent\install.ps1 -ServerUrl http://localhost:8081 -Token $token
           node scripts/smoke.mjs check windows
-          if ($LASTEXITCODE) { Get-Content web.err; & "$env:ProgramFiles\rootferret\rootferret-agent.exe" -once; exit 1 }
+          if ($LASTEXITCODE) { Get-Content web.err; & "$env:ProgramFiles\rootferret\rootferret-agent.exe" -check; exit 1 }
 
   distros:
     strategy:

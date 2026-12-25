@@ -1,0 +1,8 @@
+[Unit]
+Description=start the rootferret antivirus scan when the agent asks for it
+
+[Path]
+PathExists=/var/cache/rootferret/clamav.request
+
+[Install]
+WantedBy=multi-user.target

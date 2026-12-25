@@ -1,7 +1,7 @@
 "use client";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
-import { cveKey as key, CVE_SEVERITIES, type AckStatus, type CveCoverage, type CveMatch, type CveSeverity } from "@/lib/types";
+import { cveKey as key, CVE_SEVERITIES, isImage, type AckStatus, type CveCoverage, type CveMatch, type CveSeverity } from "@/lib/types";
 import { call } from "@/lib/util";
 import { ErrorText, SevBadge } from "./ui";
 
@@ -12,16 +12,18 @@ export function CveTable({ id, cves, coverage, os, admin }: { id: string; cves: 
   const [status, setStatus] = useState<AckStatus>("open");
   const [sev, setSev] = useState<CveSeverity | "">("");
   const [kevOnly, setKevOnly] = useState(false);
-  const [place, setPlace] = useState<string | null>(null);
+  const [place, setPlace] = useState("*");
   const places = useMemo(() => [...new Set(cves.map((c) => c.location))].sort(), [cves]);
   const [q, setQ] = useState("");
   const [limit, setLimit] = useState(PAGE);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [note, setNote] = useState("");
   const [err, setErr] = useState("");
-  const list = useMemo(() => cves
-    .filter((c) => c.ack_status === status && (!sev || c.severity === sev) && (!kevOnly || c.kev) && (place === null || c.location === place) && `${c.cve_id} ${c.package}`.toLowerCase().includes(q.toLowerCase()))
-    .sort((a, b) => Number(b.kev) - Number(a.kev) || CVE_SEVERITIES.indexOf(a.severity) - CVE_SEVERITIES.indexOf(b.severity) || Number(!a.fixed_version) - Number(!b.fixed_version) || b.cve_id.localeCompare(a.cve_id, undefined, { numeric: true })), [cves, status, sev, q, kevOnly, place]);
+  const images = places.some(isImage);
+  const here = useMemo(() => cves.filter((c) => (place === "*" ? !isImage(c.location) : place === "images" ? isImage(c.location) : c.location === place.slice(1))), [cves, place]);
+  const list = useMemo(() => here
+    .filter((c) => c.ack_status === status && (!sev || c.severity === sev) && (!kevOnly || c.kev) && `${c.cve_id} ${c.package}`.toLowerCase().includes(q.toLowerCase()))
+    .sort((a, b) => Number(b.kev) - Number(a.kev) || CVE_SEVERITIES.indexOf(a.severity) - CVE_SEVERITIES.indexOf(b.severity) || Number(!a.fixed_version) - Number(!b.fixed_version) || b.cve_id.localeCompare(a.cve_id, undefined, { numeric: true })), [here, status, sev, q, kevOnly]);
   const shown = list.slice(0, limit);
   const picked = list.filter((c) => sel.has(key(c)));
 
@@ -36,7 +38,7 @@ export function CveTable({ id, cves, coverage, os, admin }: { id: string; cves: 
     unsupported: `There is no CVE source for ${os} yet. This does not mean the server has no vulnerabilities.`,
     pending: "CVEs have not been checked yet. That starts by itself within a minute.",
     error: "The last CVE check failed. See the message on the Servers page.",
-    covered: cves.length ? "Nothing matches this filter." : "No known CVEs for the installed versions.",
+    covered: here.length ? "Nothing matches this filter." : "No known CVEs for the installed versions.",
   }[coverage];
   return (
     <section className="mb-8">
@@ -44,14 +46,14 @@ export function CveTable({ id, cves, coverage, os, admin }: { id: string; cves: 
       {cves.length > 0 && (
         <div className="mb-2 flex flex-wrap gap-2">
           <select aria-label="Status" className="field w-auto" value={status} onChange={(e) => { setStatus(e.target.value as AckStatus); setSel(new Set()); }}>
-            {(["open", "acknowledged", "ignored"] as const).map((s) => <option key={s} value={s}>{s} ({cves.filter((c) => c.ack_status === s).length})</option>)}
+            {(["open", "acknowledged", "ignored"] as const).map((s) => <option key={s} value={s}>{s} ({here.filter((c) => c.ack_status === s).length})</option>)}
           </select>
           <select aria-label="Severity" className="field w-auto" value={sev} onChange={(e) => setSev(e.target.value as CveSeverity)}>
             <option value="">all severities</option>{CVE_SEVERITIES.map((s) => <option key={s}>{s}</option>)}
           </select>
           {places.length > 1 && (
-            <select aria-label="Where" className="field w-auto max-w-72" value={place === null ? "*" : place} onChange={(e) => setPlace(e.target.value === "*" ? null : e.target.value)}>
-              <option value="*">everywhere</option>{places.map((p) => <option key={p} value={p}>{p || "the server itself"}</option>)}
+            <select aria-label="Where" className="field w-auto max-w-72" value={place} onChange={(e) => { setPlace(e.target.value); setSel(new Set()); }}>
+              <option value="*">everything that runs here</option>{images && <option value="images">stored images</option>}{places.map((p) => <option key={p} value={`=${p}`}>{p || "the server itself"}</option>)}
             </select>
           )}
           <input aria-label="Search" className="field w-56" placeholder="CVE or package" value={q} onChange={(e) => setQ(e.target.value)} />

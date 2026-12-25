@@ -1,0 +1,43 @@
+[Unit]
+Description=rootferret antivirus scan
+
+# Separate from the agent, so that ClamAV has limits of its own and gives its
+# memory back when the scan ends. To change the limits:
+#   sudo systemctl edit rootferret-clamav
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/rootferret-agent -clamav
+ExecStopPost=/usr/local/bin/rootferret-agent -clamav-end $SERVICE_RESULT
+TimeoutStartSec=6h
+CPUQuota=25%
+MemoryMax=2G
+Nice=19
+IOSchedulingClass=idle
+CacheDirectory=rootferret
+CacheDirectoryMode=0711
+
+# It reads files made by anybody: no network, nothing to write outside its
+# cache, and of root's rights only that of reading.
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_DAC_READ_SEARCH
+AmbientCapabilities=
+PrivateNetwork=yes
+RestrictAddressFamilies=AF_UNIX
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+DevicePolicy=closed
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+TasksMax=64
+UMask=0077

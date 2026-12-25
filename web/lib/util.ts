@@ -1,8 +1,9 @@
-import type { CveMatch, CveSeverity, Finding, Severity } from "./types";
+import { isImage, type CveMatch, type CveSeverity, type Finding, type Severity } from "./types";
 
+/** Without stored images: nothing runs from them. */
 export function openCounts(cves: CveMatch[]): Record<CveSeverity, number> {
   const n = { critical: 0, high: 0, medium: 0, low: 0, unknown: 0 };
-  for (const c of cves) if (c.ack_status === "open") n[c.severity]++;
+  for (const c of cves) if (c.ack_status === "open" && !isImage(c.location)) n[c.severity]++;
   return n;
 }
 

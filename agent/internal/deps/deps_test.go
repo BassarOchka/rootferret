@@ -3,6 +3,7 @@ package deps
 import (
 	"archive/zip"
 	"bytes"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -116,5 +117,20 @@ func TestContainerRoot(t *testing.T) {
 	}
 	if p := src[0].Packages[0]; p.Source != "openssl" || p.SourceVersion != "3.0.11-1" || src[0].Host.OSID != "debian" || src[0].Host.PkgManager != "apt" {
 		t.Fatalf("%+v %+v", p, src[0].Host)
+	}
+}
+
+func TestIncompleteSearchIsReported(t *testing.T) {
+	dir := t.TempDir()
+	for i := 0; i < 300; i++ {
+		if err := os.WriteFile(filepath.Join(dir, fmt.Sprint(i)), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if s := Host([]string{dir}, time.Now().Add(-time.Second)); len(s) != 1 || s[0].Ecosystem != Incomplete {
+		t.Fatalf("out of time, but got %+v", s)
+	}
+	if s := Host([]string{dir}, time.Now().Add(time.Minute)); len(s) != 0 {
+		t.Fatalf("finished, but got %+v", s)
 	}
 }

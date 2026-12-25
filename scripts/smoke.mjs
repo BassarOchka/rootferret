@@ -1,5 +1,5 @@
 // End-to-end check used by CI against a running, EMPTY dashboard:
-//   node scripts/smoke.mjs token            creates an admin and a server, prints the agent token
+//   SETUP_LOG=file node scripts/smoke.mjs token   reads the setup code from that log, creates an admin and a server, prints the agent token
 //   node scripts/smoke.mjs check OS_ID [CONTAINER]   waits for that agent's report and inspects it
 import { readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +14,8 @@ const call = async (method, url, body, cookie) => {
 };
 
 if (process.argv[2] === "token") {
-  const { cookie } = await call("POST", "/api/setup", { username: "ci", password: "ci-password-123" });
+  const code = /setup code: (\S+)/.exec(readFileSync(process.env.SETUP_LOG, "utf8"))?.[1];
+  const { cookie } = await call("POST", "/api/setup", { code, username: "ci", password: "ci-password-123" });
   const { data } = await call("POST", "/api/servers", { name: "ci" }, cookie);
   writeFileSync(file, JSON.stringify({ cookie, id: data.id }));
   console.log(data.token);

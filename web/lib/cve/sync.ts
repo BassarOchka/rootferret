@@ -1,6 +1,7 @@
+import { type Alert, cveAlert } from "../alert";
 import { DATA_DIR, pushEvent, readDb, update } from "../db";
 import { notify } from "../notify";
-import { cveKey, CVE_SEVERITIES, type CveCoverage, type CveMatch, type CveRaw, type Package, type Server } from "../types";
+import { cveKey, CVE_SEVERITIES, isImage, type CveCoverage, type CveMatch, type CveRaw, type Package, type Server } from "../types";
 import { fetchArch, matchArch } from "./arch";
 import { fetchWindowsFixes, matchWindows } from "./msrc";
 import { fetchKev } from "./kev";
@@ -37,7 +38,7 @@ async function run(only?: string) {
     const r = s.last_report!;
     const places = [{ location: "", ecosystem: "os", host: r.host, packages: r.packages }, ...r.apps];
     places.forEach((p, i) => {
-      const base = { id: `${s.id}/${i}`, server: s.id, location: p.location, packages: p.packages };
+      const base = { id: `${s.id}/${i}`, server: s.id, location: p.location, packages: p.packages, goos: r.host.os_id === "windows" ? "windows" : "linux" };
       if (p.ecosystem !== "os") {
         if (APP_ECOSYSTEMS.includes(p.ecosystem)) osv.push({ ...base, eco: p.ecosystem });
       } else if (!p.host || !p.packages.length) set(s.id, p.location, { cov: "unsupported", raw: [] });
@@ -71,18 +72,20 @@ async function run(only?: string) {
 
   const { alerts, settings } = await update((db) => {
     const min = CVE_SEVERITIES.indexOf(db.settings.alerts.min_cve_severity);
-    const alerts: { server: Server; text: string }[] = [];
-    for (const s of db.servers) {
-      const used = servers.find((x) => x.id === s.id);
-      const places = result.get(s.id);
-      if (!used || !places) continue;
+    const alerts: { server: Server; alert: Alert }[] = [];
+    for (const used of servers) {
+      const places = result.get(used.id);
+      const s = db.server(used.id); // may have been removed meanwhile
+      if (!s || !places) continue;
       s.cve_coverage = places.get("")?.cov ?? "unsupported";
       s.cve_apps_at = used.last_report!.apps_at;
       const prior = new Map(s.cves.map((c) => [cveKey(c), c]));
       // where the lookup failed, keep the last known CVEs of that place
       const kept = s.cves.filter((c) => places.get(c.location)?.cov === "error");
       const raw = new Map<string, CveRaw>([...kept, ...[...places.values()].flatMap((p) => p.raw)].map((c) => [cveKey(c), c]));
-      s.cves = [...raw.values()].map((c): CveMatch => {
+      // Stored images can bring tens of thousands of entries: keep what matters.
+      const worth = (c: CveRaw) => !isImage(c.location) || c.severity === "critical" || c.severity === "high" || kev.has(c.cve_id);
+      s.cves = [...raw.values()].filter(worth).map((c): CveMatch => {
         const p = prior.get(cveKey(c));
         return { ...c, kev: kev.has(c.cve_id), ack_status: p?.ack_status ?? "open", ack_note: p?.ack_note ?? "", ack_by: p?.ack_by ?? "", ack_at: p?.ack_at ?? null };
       });
@@ -92,20 +95,20 @@ async function run(only?: string) {
       const seen = new Map<string, CveMatch>();
       for (const c of prior.values()) { const k = `${c.cve_id}|${c.package}`; if (!seen.get(k)?.kev) seen.set(k, c); }
       const fresh = s.cves.filter((c) => {
+        if (isImage(c.location)) return false; // nothing runs from it
         const p = seen.get(`${c.cve_id}|${c.package}`);
         if (c.kev && !p?.kev) return c.ack_status !== "ignored";
         return !p && CVE_SEVERITIES.indexOf(c.severity) <= min;
       }).sort((a, b) => Number(b.kev) - Number(a.kev));
       if (fresh.length) {
-        const ids = [...new Set(fresh.map((c) => `${c.cve_id} (${c.package}, ${c.severity}${c.kev ? ", EXPLOITED IN ATTACKS" : ""}${c.location ? `, in ${c.location}` : ""})`))];
-        const text = `${ids.length} CVE(s) need attention: ${ids.slice(0, 10).join(", ")}${ids.length > 10 ? ` and ${ids.length - 10} more` : ""}`;
-        pushEvent(db, s, "cve", fresh.some((c) => c.kev || c.severity === "critical") ? "crit" : "warn", text);
-        alerts.push({ server: s, text });
+        const alert = cveAlert(fresh);
+        pushEvent(db, s, "cve", alert.severity, alert.event);
+        alerts.push({ server: s, alert });
       }
     }
     if (!only) db.cve_synced_at = new Date().toISOString();
     db.cve_sync_errors = errors.slice(0, 20);
     return { alerts, settings: db.settings };
   });
-  for (const a of alerts) await notify(settings, a.server, "crit", a.text);
+  for (const a of alerts) await notify(settings, a.server, a.alert);
 }

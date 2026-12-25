@@ -10,9 +10,9 @@ BIN=/usr/local/bin/rootferret-agent
 systemd() { [ -d /run/systemd/system ]; }
 
 if [ "$1" = uninstall ]; then
-  if systemd; then systemctl disable --now rootferret-agent 2>/dev/null || true
+  if systemd; then systemctl disable --now rootferret-agent rootferret-clamav.path 2>/dev/null || true; systemctl stop rootferret-clamav 2>/dev/null || true
   elif command -v rc-service >/dev/null; then rc-service rootferret-agent stop || true; rc-update del rootferret-agent || true; fi
-  rm -rf /var/cache/rootferret; rm -f "$BIN" /etc/systemd/system/rootferret-agent.service /etc/init.d/rootferret-agent "$CONF" "$ENVF"
+  rm -rf /var/cache/rootferret; rm -f "$BIN" /etc/systemd/system/rootferret-agent.service /etc/systemd/system/rootferret-clamav.* /etc/init.d/rootferret-agent "$CONF" "$ENVF"
   systemd && systemctl daemon-reload
   echo "removed"; exit 0
 fi
@@ -45,19 +45,24 @@ chmod 644 "$CONF.new"; mv -f "$CONF.new" "$CONF"
 (umask 077; printf 'ROOTFERRET_ENROLL_TOKEN=%s\n' "$2" > "$ENVF.new"); mv -f "$ENVF.new" "$ENVF"
 
 if systemd; then
-  cp systemd/rootferret-agent.service /etc/systemd/system/; chmod 644 /etc/systemd/system/rootferret-agent.service
+  for u in rootferret-agent.service rootferret-clamav.service rootferret-clamav.path; do
+    cp "systemd/$u" /etc/systemd/system/; chmod 644 "/etc/systemd/system/$u"
+  done
   systemctl daemon-reload
-  systemctl enable rootferret-agent
+  systemctl enable rootferret-agent rootferret-clamav.path
+  systemctl restart rootferret-clamav.path
   systemctl restart rootferret-agent
-  sleep 8
-  journalctl -u rootferret-agent -n 5 --no-pager
 elif command -v rc-service >/dev/null; then
   cp openrc/rootferret-agent /etc/init.d/; chmod 755 /etc/init.d/rootferret-agent
   rc-update add rootferret-agent default
   rc-service rootferret-agent restart
-  sleep 8; tail -n 5 /var/log/rootferret-agent.log
 else
   echo "no systemd or OpenRC found; start it yourself: $BIN"
 fi
 echo
-echo "\"report sent\" above means it works. If not, run: sudo $BIN -once"
+if "$BIN" -check; then
+  echo "The first scan has started. Watch it on this server's page in the dashboard."
+else
+  echo "The agent is installed and keeps trying. After fixing the cause, check again: sudo $BIN -check"
+  exit 1
+fi

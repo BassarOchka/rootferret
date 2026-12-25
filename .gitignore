@@ -8,7 +8,11 @@ next-env.d.ts
 
 # dashboard data: accounts, tokens, API keys
 data/
-db.json
+db.json*
+*.db
+*.db-*
+secret.key
+/key/
 
 # built by agent/build.sh, shipped in releases
 agent/dist/rootferret-agent-*

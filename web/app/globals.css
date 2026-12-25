@@ -61,6 +61,20 @@ summary:focus-visible {
   }
 }
 
+.ferret {
+  display: block;
+  width: 128px;
+  flex-shrink: 0;
+  image-rendering: pixelated;
+  animation: ferret infinite;
+}
+@keyframes ferret {
+  to { background-position-x: var(--end); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ferret { animation: none; }
+}
+
 @layer base {
   button:not(:disabled), summary, select { cursor: pointer; }
   dialog { margin: auto; }

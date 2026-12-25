@@ -57,6 +57,8 @@ const apps: [string, string, string, string, string][] = [
   ["NuGet", "Newtonsoft.Json", "12.0.1", "99.0.0", "CVE-2024-21907"],
   ["Packagist", "phpmailer/phpmailer", "5.2.10", "99.0.0", "CVE-2016-10033"],
   ["RubyGems", "rack", "2.2.3", "99.0.0", "CVE-2022-30123"],
+  ["Bitnami", "php", "8.1.10", "99.0.0", "CVE-2024-4577"],
+  ["Bitnami", "node", "18.0.0", "99.0.0", "CVE-2023-44487"],
   ["crates.io", "time", "0.1.43", "99.0.0", "CVE-2020-26235"],
 ];
 for (const [eco, name, vuln, fixed, cve] of apps) {

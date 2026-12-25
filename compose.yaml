@@ -13,6 +13,7 @@ services:
       - "${ROOTFERRET_PORT:-8081}:3000"
     volumes:
       - data:/data
+      - key:/key # encrypts stored credentials; back it up separately from the data
     environment:
       ROOTFERRET_SECURE_COOKIES: "${ROOTFERRET_SECURE_COOKIES:-false}" # "true" behind an HTTPS proxy
     extra_hosts:
@@ -25,3 +26,4 @@ services:
 
 volumes:
   data:
+  key:

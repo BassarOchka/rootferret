@@ -9,7 +9,7 @@ import { CVE_SEVERITIES, type CveSeverity } from "@/lib/types";
 export const POST = guarded("admin", async (req, { params }) => {
   const { id } = await params;
   const db = await readDb();
-  const s = db.servers.find((x) => x.id === id);
+  const s = db.server(id);
   if (!s) return bad("not found", 404);
   if (!s.last_report) return bad("this server has not reported yet");
   const b = await req.json().catch(() => ({}));

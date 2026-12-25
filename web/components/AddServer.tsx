@@ -4,7 +4,9 @@ import { useRef, useState } from "react";
 import { call } from "@/lib/util";
 import { CopyLine, ErrorText, Field } from "./ui";
 
-export function ServerFields({ name = "", environment = "", project = "", projects }: { name?: string; environment?: string; project?: string; projects: string[] }) {
+export type PolicyName = { id: string; name: string };
+
+export function ServerFields({ name = "", environment = "", project = "", policy = "auto", projects, policies }: { name?: string; environment?: string; project?: string; policy?: string; projects: string[]; policies: PolicyName[] }) {
   return (
     <>
       <Field label="Name" hint="Leave empty to use the machine's hostname."><input name="name" defaultValue={name} className="field" placeholder="db-primary" /></Field>
@@ -17,11 +19,14 @@ export function ServerFields({ name = "", environment = "", project = "", projec
         <input name="project" defaultValue={project} className="field" placeholder="payments" list="projects" />
         <datalist id="projects">{projects.map((p) => <option key={p} value={p} />)}</datalist>
       </Field>
+      <Field label="Policy" hint="What the agent checks on this server. The default looks at what is installed and picks by itself.">
+        <select name="policy_id" defaultValue={policy} className="field">{policies.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</select>
+      </Field>
     </>
   );
 }
 
-export function AddServer({ projects }: { projects: string[] }) {
+export function AddServer({ projects, policies }: { projects: string[]; policies: PolicyName[] }) {
   const router = useRouter();
   const dlg = useRef<HTMLDialogElement>(null);
   const [made, setMade] = useState<{ token: string } | null>(null);
@@ -44,7 +49,7 @@ export function AddServer({ projects }: { projects: string[] }) {
         {!made ? (
           <form onSubmit={submit}>
             <h2 className="mb-4 font-medium">Add server</h2>
-            <ServerFields projects={projects} />
+            <ServerFields projects={projects} policies={policies} />
             <ErrorText>{err}</ErrorText>
             <div className="mt-2 flex justify-end gap-2">
               <button type="button" className="btn" onClick={() => dlg.current?.close()}>Cancel</button>

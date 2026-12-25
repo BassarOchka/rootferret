@@ -2,10 +2,10 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState } from "react";
 import { call } from "@/lib/util";
-import { ServerFields } from "./AddServer";
+import { type PolicyName, ServerFields } from "./AddServer";
 import { ErrorText } from "./ui";
 
-export function ServerActions(p: { id: string; name: string; environment: string; project: string; projects: string[]; scanRequested: boolean }) {
+export function ServerActions(p: { id: string; name: string; environment: string; project: string; policy: string; projects: string[]; policies: PolicyName[]; scanRequested: boolean; scanning: boolean }) {
   const router = useRouter();
   const dlg = useRef<HTMLDialogElement>(null);
   const [err, setErr] = useState("");
@@ -14,8 +14,8 @@ export function ServerActions(p: { id: string; name: string; environment: string
   return (
     <>
       <div className="flex gap-2">
-        <button className="btn" disabled={p.scanRequested} title="Starts with the agent's next report" onClick={() => act(() => call(`/api/servers/${p.id}/scan`, "POST")).then(() => router.refresh())}>
-          {p.scanRequested ? "Scan starts with next report" : "Scan for malware"}
+        <button className="btn" disabled={p.scanRequested || p.scanning} title="Checks applications, containers, images, webshells and viruses" onClick={() => act(() => call(`/api/servers/${p.id}/scan`, "POST")).then(() => router.refresh())}>
+          {p.scanning ? "Scanning" : p.scanRequested ? "Scan requested" : "Scan now"}
         </button>
         <button className="btn" onClick={() => { setSure(false); dlg.current?.showModal(); }}>Edit</button>
       </div>
