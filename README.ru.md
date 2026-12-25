@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/site/ferret-hi.gif" width="159" height="177" alt="Пиксельный хорёк в тёмной маске машет лапой">
+<img src="web/app/icon.svg" width="112" alt="Логотип RootFerret: хорёк в тёмной маске">
 
 # RootFerret
 

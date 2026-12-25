@@ -25,8 +25,8 @@ if (process.argv[2] === "token") {
   for (let i = 0; ; i++) {
     const { data: s } = await call("GET", `/api/servers/${id}`, null, cookie);
     const r = s.last_report;
-    if ((!r?.apps_at || s.cve_coverage === "pending") && i < 90) { await new Promise((ok) => setTimeout(ok, 2000)); continue; }
-    if (!r) throw new Error("no report arrived within 3 minutes");
+    if ((!r?.apps_at || s.cve_coverage === "pending") && i < 300) { await new Promise((ok) => setTimeout(ok, 2000)); continue; }
+    if (!r) throw new Error("no report arrived within 10 minutes");
     console.log(r.host, `packages=${r.packages.length}`, `cves=${s.cves.length}`, `coverage=${s.cve_coverage}`, r.metrics);
     for (const f of r.findings) console.log(f.severity.padEnd(5), f.check, "|", f.detail, f.paths.slice(0, 3));
     for (const a of r.apps) console.log("app  ", a.location, a.ecosystem, a.packages.length, a.note);

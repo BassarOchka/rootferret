@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="docs/site/ferret-hi.gif" width="159" height="177" alt="A pixel ferret with a dark mask waves hello">
+<img src="web/app/icon.svg" width="112" alt="RootFerret logo: a ferret with a dark mask">
 
 # RootFerret
 
