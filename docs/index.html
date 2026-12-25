@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RootFerret: self-hosted server security dashboard</title>
+<meta name="description" content="Ferrets out CVEs, rootkits and malware across your Linux and Windows servers. Self-hosted: one dashboard, one small agent per server.">
+<link rel="canonical" href="https://bassarochka.github.io/rootferret/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="RootFerret">
+<meta property="og:description" content="Ferrets out CVEs, rootkits and malware across your servers. Self-hosted, Linux and Windows.">
+<meta property="og:url" content="https://bassarochka.github.io/rootferret/">
+<meta property="og:image" content="https://bassarochka.github.io/rootferret/site/preview.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="theme-color" content="#9a5813">
+<link rel="icon" href="favicon.ico" sizes="32x32">
+<link rel="icon" href="site/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="site/apple-icon.png">
+<link rel="stylesheet" href="site/style.css">
+</head>
+<body>
+
+<header class="top">
+  <nav class="nav wrap" aria-label="Main">
+    <strong>RootFerret</strong>
+    <a href="#finds">What it finds</a>
+    <a href="#how">How it works</a>
+    <a href="#install">Install</a>
+    <a href="https://github.com/BassarOchka/rootferret">GitHub</a>
+  </nav>
+  <div class="hero wrap">
+    <div class="pitch">
+      <h1>Ferrets out CVEs, rootkits and malware across your servers</h1>
+      <p>One dashboard on your own machine, one small agent on every server. Linux and Windows.</p>
+      <div class="actions">
+        <a class="button" href="#install">Install it</a>
+        <a class="button quiet" href="https://github.com/BassarOchka/rootferret">See the code</a>
+      </div>
+    </div>
+    <svg class="ferret" viewBox="6 9 52 34" aria-hidden="true">
+      <circle cx="15" cy="19" r="8.5" fill="#f3e3cb"/><circle cx="49" cy="19" r="8.5" fill="#f3e3cb"/>
+      <circle cx="15.5" cy="19.5" r="4.2" fill="#c98a6b"/><circle cx="48.5" cy="19.5" r="4.2" fill="#c98a6b"/>
+      <path d="M32 11c13 0 22 8 22 20 0 8-6 13-11 18-3.500 3.500-7 6-11 6s-7.500-2.500-11-6C16 44 10 39 10 31c0-12 9-20 22-20z" fill="#f3e3cb"/>
+      <path d="M10.500 32c-.8-7.500 5-11 11.500-9.500 4 .9 7 3 10 3s6-2.100 10-3C48.500 21 54.300 24.500 53.500 32c-.7 6-5.500 9-11 7.500-4.200-1.100-6.500-4.500-10.500-4.500s-6.300 3.400-10.500 4.500c-5.500 1.500-10.300-1.500-11-7.500z" fill="#3a2414"/>
+      <circle cx="21.500" cy="31" r="4" fill="#fff"/><circle cx="42.500" cy="31" r="4" fill="#fff"/>
+      <g class="pupils"><circle cx="21.500" cy="32.400" r="2.300" fill="#1b2430"/><circle cx="42.500" cy="32.400" r="2.300" fill="#1b2430"/></g>
+      <path d="M27.500 43.500c0-2 2-3 4.500-3s4.500 1 4.500 3-2.500 4.500-4.500 4.500-4.500-2.500-4.500-4.500z" fill="#c0432f"/>
+    </svg>
+  </div>
+</header>
+
+<main>
+<section class="burrow" id="finds">
+  <div class="wrap">
+    <div class="intro">
+      <h2>What it digs up</h2>
+      <p>Vulnerabilities come with the version that fixes them. Everything else comes with the exact place and a command to check it yourself.</p>
+    </div>
+    <div class="dig">
+      <svg class="wide" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M83 -90 C83 -30 86 0 84 32 C70 24 62 42 50 32 C38 24 28 40 16 32 C12 50 20 60 16 78 C30 86 38 70 50 78 C62 86 70 72 84 78"/></svg>
+      <svg class="narrow" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M90 -40 C92 -6 50 -4 50 16 C54 32 46 44 50 56 C54 70 46 80 50 92"/></svg>
+      <ul class="finds">
+        <li class="find">
+          <h3>Vulnerable packages</h3>
+          <p><code>openssh</code> on Debian 12 has CVE&#8209;2024&#8209;6387. Fixed in <code style="white-space:nowrap">1:9.2p1-2+deb12u3</code>.</p>
+          <details><summary>Check it</summary><code>apt-cache policy openssh-server</code></details>
+        </li>
+        <li class="find">
+          <h3>Holes inside apps and containers</h3>
+          <p><code>log4j-core 2.14.1</code> packed into a JAR has CVE&#8209;2021&#8209;44228. Fixed in 2.15.0.</p>
+          <details><summary>What it reads</summary><p>npm, PyPI, Go, Java, PHP, Ruby, Rust and .NET dependencies, on the server and in running containers.</p></details>
+        </li>
+        <li class="find">
+          <h3>Signs of a rootkit</h3>
+          <p><code>/etc/ld.so.preload</code> makes every process load a library.</p>
+          <details><summary>Check it</summary><code>cat /etc/ld.so.preload</code></details>
+        </li>
+        <li class="find">
+          <h3>Malware</h3>
+          <p>A PHP file in <code>uploads/</code> runs whatever the request tells it to.</p>
+          <details><summary>Check it</summary><code>less uploads/thumb.php</code></details>
+        </li>
+        <li class="find">
+          <h3>SQL injection attempts</h3>
+          <p>Attacks in nginx, Apache, Caddy and IIS logs, and which of them got a normal answer.</p>
+          <details><summary>What it can't tell</summary><p>Whether an attack worked. It reads logs and does not test your application.</p></details>
+        </li>
+        <li class="find">
+          <h3>Doors left open</h3>
+          <p>A second account with root rights, an empty password, a changed SSH config.</p>
+          <details><summary>Check it</summary><code>awk -F: '$3==0' /etc/passwd</code></details>
+        </li>
+      </ul>
+    </div>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap">
+    <h2>All servers on one page</h2>
+    <p class="lead">Grouped by project, with production, staging and development kept apart. CVEs already used in real attacks come first.</p>
+    <figure class="shot">
+      <picture>
+        <source media="(prefers-color-scheme: dark)" srcset="servers-dark.png">
+        <img src="servers-light.png" width="2400" height="1520" alt="Dashboard: five servers in two projects, with their open CVEs and check results">
+      </picture>
+      <figcaption>Demo data.</figcaption>
+    </figure>
+  </div>
+</section>
+
+<section class="part" id="how">
+  <div class="wrap split">
+    <div>
+      <h2>Agents report in, nobody reaches out to them</h2>
+      <p class="lead">Your servers need no open ports. The dashboard can ask an agent for one thing only, to scan now. It cannot send commands.</p>
+    </div>
+    <dl class="facts">
+      <div><dt>Agent</dt><dd>Go, standard library only. One static file of about 8&nbsp;MB that runs as a system service with root rights and only reads your files.</dd></div>
+      <div><dt>Dashboard</dt><dd>Next.js, React and TypeScript with an SQLite database, in one Docker container.</dd></div>
+      <div><dt>CVE data</dt><dd>OSV.dev, the Arch Linux security tracker, Microsoft MSRC and the CISA list of exploited vulnerabilities.</dd></div>
+      <div><dt>What leaves your network</dt><dd>Package names and versions, to look up CVEs. Alerts and AI analysis go only to the services you set up.</dd></div>
+      <div><dt>Alerts</dt><dd>Telegram, Slack, email or a webhook.</dd></div>
+      <div><dt>Sign-in</dt><dd>Local accounts, Active Directory or LDAP, with admin and read-only roles.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<section class="part" id="install">
+  <div class="wrap split">
+    <div>
+      <h2>Install</h2>
+      <p class="lead">You need Docker with Compose v2 for the dashboard. The <a href="https://github.com/BassarOchka/rootferret#deploy">README</a> covers HTTPS, Windows, updates and backups.</p>
+    </div>
+    <ol class="steps">
+      <li>
+        <h3>Start the dashboard</h3>
+        <div class="cmd"><pre tabindex="0"><code>git clone https://github.com/BassarOchka/rootferret.git
+cd rootferret
+docker compose up -d --build</code></pre></div>
+      </li>
+      <li>
+        <h3>Create the admin account</h3>
+        <p>Open port 8081 of that machine in a browser. The page asks for a setup code, which is in the log:</p>
+        <div class="cmd"><pre tabindex="0"><code>docker compose logs dashboard</code></pre></div>
+      </li>
+      <li>
+        <h3>Add your servers</h3>
+        <p>Click Add server and run the command it shows on that server. It looks like this:</p>
+        <div class="cmd"><pre tabindex="0"><code>git clone https://github.com/BassarOchka/rootferret.git
+cd rootferret/agent
+sudo ./install.sh http://DASHBOARD:8081 TOKEN</code></pre></div>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap split">
+    <h2>Which systems it knows</h2>
+    <table>
+      <thead><tr><th>System</th><th>CVEs</th></tr></thead>
+      <tbody>
+        <tr><td>Debian, Ubuntu, RHEL, Rocky, AlmaLinux, SLES, openSUSE, Alpine, Arch</td><td>Packages, apps and containers</td></tr>
+        <tr><td>Windows Server, Windows 10 and 11</td><td>Windows itself, not other programs</td></tr>
+        <tr><td>Fedora, CentOS Stream, Oracle Linux, Amazon Linux</td><td>Apps only. The other checks work</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="part">
+  <div class="wrap split">
+    <h2>What to know before you rely on it</h2>
+    <ul class="plain">
+      <li>No finds does not prove that a server is clean. Use it next to your other protection, not instead of it.</li>
+      <li>It is a young project in active development, and nobody independent has audited it yet. Try it on test servers first.</li>
+      <li>It is made for one dashboard and up to a few hundred servers.</li>
+    </ul>
+  </div>
+</section>
+</main>
+
+<footer>
+  <div class="wrap split">
+    <div>
+      <h2>Found a bug, or have an idea?</h2>
+    </div>
+    <div>
+      <ul>
+        <li><a href="https://github.com/BassarOchka/rootferret/issues">Open an issue on GitHub</a></li>
+        <li><a href="https://github.com/BassarOchka/rootferret/security/advisories/new">Report a security hole privately</a></li>
+        <li><a href="https://github.com/BassarOchka">Author: BassarOchka</a></li>
+      </ul>
+      <p style="margin-top:1.5rem">Free to use for yourself and inside your company. The code is open to read, but may not be redistributed or sold: see the <a href="https://github.com/BassarOchka/rootferret/blob/main/LICENSE">license</a>.</p>
+    </div>
+  </div>
+</footer>
+
+<script src="site/site.js"></script>
+</body>
+</html>
