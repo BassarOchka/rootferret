@@ -14,7 +14,7 @@
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "next-themes": "0.4.6",
-    "nodemailer": "11.1.0",
+    "nodemailer": "11.4.1",
     "ldapts": "9.3.11"
   },
   "devDependencies": {
